@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
 import { errorMessage, JoinResult, PeriodSpendable, Peer, spendableApi, syncApi } from '@/shared/api'
-import { formatMinor } from '@/shared/lib/money'
 import { dayLabel, localToday, periodLabel, periodOf } from '@/shared/lib/periods'
 import { useDataChanged } from '@/shared/hooks'
+import { ErrorAlert, Money, useNotify } from '@/shared/ui'
 import { isUnreachable, lastSyncText, PairWithPc, shouldAutoSync, syncSummary, syncTarget } from '@/features/sync'
 import QuickAdd from './QuickAdd'
+import { HomeCard, Muted } from './homeUi'
 
 /**
  * The phone's main screen: Spendable, Weekly Spendable, quick add and Sync with the PC. When the app comes to
@@ -14,9 +19,9 @@ export default function PhoneHome({ currency }: { currency: string }) {
 	const [data, setData] = useState<PeriodSpendable | null>(null)
 	const [peers, setPeers] = useState<Peer[] | null>(null)
 	const [syncing, setSyncing] = useState(false)
-	const [message, setMessage] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [rescan, setRescan] = useState(false)
+	const notify = useNotify()
 	// Bumped after a Sync received changes, so quick add reloads the Accounts and Categories.
 	const [synced, setSynced] = useState(0)
 	const [now, setNow] = useState(() => Date.now())
@@ -96,10 +101,9 @@ export default function PhoneHome({ currency }: { currency: string }) {
 		syncingRef.current = true
 		setSyncing(true)
 		setError(null)
-		setMessage(null)
 		setRescan(false)
 		try {
-			setMessage(syncSummary(await syncApi.now(target.device_id)))
+			notify(syncSummary(await syncApi.now(target.device_id)))
 		} catch (e) {
 			setError(errorMessage(e))
 			setRescan(isUnreachable(e))
@@ -114,71 +118,56 @@ export default function PhoneHome({ currency }: { currency: string }) {
 	function joined(j: JoinResult) {
 		setError(null)
 		setRescan(false)
-		setMessage(`Paired with ${j.peer.name}. ${syncSummary(j.report)}`)
+		notify(`Paired with ${j.peer.name}. ${syncSummary(j.report)}`)
 		void loadPeers()
 	}
 
-	const money = (minor: number) => (
-		<span className={minor < 0 ? 'amount negative' : 'amount'}>{formatMinor(minor, currency)}</span>
-	)
-
 	return (
-		<div className="phone-home">
+		<>
 			{data && (
-				<section className="card phone-spendable">
-					<div className="muted small">
-						Spendable ·
-						{periodLabel(data.period)}
-					</div>
-					<div className="headline">{money(data.spendable_minor)}</div>
+				<HomeCard label="Spendable">
+					<Muted>{`Spendable · ${periodLabel(data.period)}`}</Muted>
+					<Typography variant="h4" component="div" sx={{ fontWeight: 700 }}>
+						<Money minor={data.spendable_minor} currency={currency} />
+					</Typography>
 					{data.weekly && (
-						<div className="phone-weekly">
-							<div className="muted small">
-								Weekly Spendable ·
-								{' '}
-								{dayLabel(data.weekly.week_first_day)}
-								{' '}
-								–
-								{' '}
-								{dayLabel(data.weekly.week_last_day)}
-							</div>
-							<div className="headline small-headline">{money(data.weekly.amount_minor)}</div>
-						</div>
+						<Box sx={{ mt: 1.5 }}>
+							<Muted>
+								{`Weekly Spendable · ${dayLabel(data.weekly.week_first_day)} – ${dayLabel(data.weekly.week_last_day)}`}
+							</Muted>
+							<Typography variant="h5" component="div" sx={{ fontWeight: 700 }}>
+								<Money minor={data.weekly.amount_minor} currency={currency} />
+							</Typography>
+						</Box>
 					)}
-				</section>
+				</HomeCard>
 			)}
 
 			<QuickAdd key={synced} currency={currency} onAdded={reload} />
 
-			<section className="card">
-				<h2>Sync</h2>
+			<HomeCard title="Sync">
 				{peers === null
 					? null
 					: target
 						? (
-								<>
-									<button className="primary big" disabled={syncing} onClick={() => void syncNow()}>
+								<Stack spacing={1.5}>
+									<Button variant="contained" size="large" fullWidth disabled={syncing} onClick={() => void syncNow()}>
 										{syncing ? 'Syncing…' : `Sync now with ${target.name}`}
-									</button>
-									<p className="muted small">
-										Last Sync:
-										{' '}
-										{lastSyncText(target.last_sync_at, now)}
-										. It syncs by itself when you open the app and the
-										PC is reachable.
-									</p>
-								</>
+									</Button>
+									<Muted>
+										{`Last Sync: ${lastSyncText(target.last_sync_at, now)}. It syncs by itself when you open the app and the PC is reachable.`}
+									</Muted>
+								</Stack>
 							)
 						: (
 								<>
-									<p className="muted small">Pair with your PC to Sync. On the PC, open Settings → Sync → Pair new device.</p>
+									<Muted sx={{ mb: 1.5 }}>Pair with your PC to Sync. On the PC, open Settings → Sync → Pair new device.</Muted>
 									<PairWithPc mobile onJoined={joined} />
 								</>
 							)}
-				{message && <p className="small">{message}</p>}
-				{error && <p className="error small">{error}</p>}
+				<ErrorAlert message={error} />
 				{rescan && <PairWithPc mobile onJoined={joined} scanLabel="Rescan the PC's QR code (keeps the Pairing)" />}
-			</section>
-		</div>
+			</HomeCard>
+		</>
 	)
 }

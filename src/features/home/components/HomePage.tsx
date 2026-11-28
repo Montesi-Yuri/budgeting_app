@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import LinearProgress from '@mui/material/LinearProgress'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
 import { errorMessage, PeriodPlan, PeriodSpendable, plannedApi, SavingsProgress, spendableApi } from '@/shared/api'
 import { formatMinor } from '@/shared/lib/money'
 import { dayLabel, localToday, periodLabel, periodOf, shiftPeriod } from '@/shared/lib/periods'
 import { useDataChanged, useWhenVisible } from '@/shared/hooks'
+import { ErrorAlert, Money } from '@/shared/ui'
 import { scheduleLabel } from '@/features/planned'
+import { Breakdown, HomeCard, Muted } from './homeUi'
 
 /** Re-check the date this often, so the Week and days left move at midnight. */
 const CLOCK_TICK_MS = 60_000
@@ -49,180 +57,159 @@ export default function HomePage({ currency }: { currency: string }) {
 		if (period === shownCurrent) setPeriod(current)
 	}
 
-	const money = (minor: number, className = 'amount') => (
-		<span className={minor < 0 ? `${className} negative` : className}>{formatMinor(minor, currency)}</span>
-	)
+	const money = (minor: number) => <Money minor={minor} currency={currency} />
 	const isCurrent = period === current
 
 	return (
 		<>
-			<div className="heading">
-				<h1>{periodLabel(period)}</h1>
-				<div className="actions">
-					<button onClick={() => setPeriod(shiftPeriod(period, -1))} aria-label="Previous Period">
+			<Stack
+				direction="row"
+				useFlexGap
+				sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 2 }}
+			>
+				<Typography variant="h5" component="h1">{periodLabel(period)}</Typography>
+				<Stack direction="row" spacing={1}>
+					<Button variant="outlined" onClick={() => setPeriod(shiftPeriod(period, -1))} aria-label="Previous Period">
 						‹ Previous
-					</button>
-					{!isCurrent && <button onClick={() => setPeriod(current)}>This Period</button>}
-					<button onClick={() => setPeriod(shiftPeriod(period, 1))} disabled={isCurrent} aria-label="Next Period">
+					</Button>
+					{!isCurrent && <Button variant="outlined" onClick={() => setPeriod(current)}>This Period</Button>}
+					<Button
+						variant="outlined"
+						onClick={() => setPeriod(shiftPeriod(period, 1))}
+						disabled={isCurrent}
+						aria-label="Next Period"
+					>
 						Next ›
-					</button>
-				</div>
-			</div>
-			{error && <p className="error">{error}</p>}
+					</Button>
+				</Stack>
+			</Stack>
+			<ErrorAlert message={error} />
 
 			{data && data.period === period && (
 				<>
-					<section className="card spendable">
-						<div>
-							<div className="muted small">{isCurrent ? 'Spendable this Period' : 'Spendable at the end of the Period'}</div>
-							<div className="headline">{money(data.spendable_minor)}</div>
-						</div>
-						{data.weekly && (
-							<div className="weekly">
-								<div className="muted small">
-									Weekly Spendable ·
-									{' '}
-									{dayLabel(data.weekly.week_first_day)}
-									{' '}
-									–
-									{' '}
-									{dayLabel(data.weekly.week_last_day)}
-								</div>
-								<div className="headline small-headline">{money(data.weekly.amount_minor)}</div>
-								<div className="muted small">
-									{data.weekly.days_left_in_week}
-									{' '}
-									of the
-									{data.weekly.days_left_in_period}
-									{' '}
-									days left in the Period
-								</div>
-							</div>
-						)}
-					</section>
+					<HomeCard label="Spendable">
+						<Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 2 }}>
+							<Box sx={{ flex: '1 1 200px' }}>
+								<Muted>{isCurrent ? 'Spendable this Period' : 'Spendable at the end of the Period'}</Muted>
+								<Typography variant="h4" component="div" sx={{ fontWeight: 700 }}>{money(data.spendable_minor)}</Typography>
+							</Box>
+							{data.weekly && (
+								<Box sx={{ flex: '1 1 200px' }}>
+									<Muted>
+										{`Weekly Spendable · ${dayLabel(data.weekly.week_first_day)} – ${dayLabel(data.weekly.week_last_day)}`}
+									</Muted>
+									<Typography variant="h5" component="div" sx={{ fontWeight: 700 }}>
+										{money(data.weekly.amount_minor)}
+									</Typography>
+									<Muted>
+										{`${data.weekly.days_left_in_week} of the ${data.weekly.days_left_in_period} days left in the Period`}
+									</Muted>
+								</Box>
+							)}
+						</Stack>
+					</HomeCard>
 
-					<section className="card">
-						<h2>How it is calculated</h2>
-						<table className="breakdown">
-							<tbody>
-								<tr>
-									<td>Income</td>
-									<td>{money(data.income_minor)}</td>
-								</tr>
-								<tr>
-									<td>Expenses (Refunds included)</td>
-									<td>{money(data.expenses_minor)}</td>
-								</tr>
-								<tr>
-									<td>Uncategorised</td>
-									<td>{money(data.uncategorised_minor)}</td>
-								</tr>
-								<tr>
-									<td>Expected Income (Planned items)</td>
-									<td>{money(data.expected_income_minor)}</td>
-								</tr>
-								<tr>
-									<td>Expected Expenses (Planned items)</td>
-									<td>{money(data.expected_expenses_minor)}</td>
-								</tr>
-								<tr>
-									<td>Set-asides</td>
-									<td>{money(data.set_asides_minor)}</td>
-								</tr>
-								{data.covered_by_set_asides_minor !== 0 && (
-									<tr>
-										<td>Paid from Set-asides (already set aside)</td>
-										<td>{money(data.covered_by_set_asides_minor)}</td>
-									</tr>
-								)}
-								<tr>
-									<td>Savings target</td>
-									<td>{money(-data.savings_target_minor)}</td>
-								</tr>
-								<tr className="total">
-									<td>Spendable</td>
-									<td>{money(data.spendable_minor)}</td>
-								</tr>
-							</tbody>
-						</table>
-						<p className="muted small">
-							Each Period starts fresh. The Savings target is set in Settings.
-						</p>
-					</section>
+					<HomeCard title="How it is calculated">
+						<Breakdown
+							label="How it is calculated"
+							rows={[
+								{ key: 'income', label: 'Income', amount: money(data.income_minor) },
+								{ key: 'expenses', label: 'Expenses (Refunds included)', amount: money(data.expenses_minor) },
+								{ key: 'uncategorised', label: 'Uncategorised', amount: money(data.uncategorised_minor) },
+								{ key: 'expected-income', label: 'Expected Income (Planned items)', amount: money(data.expected_income_minor) },
+								{
+									key: 'expected-expenses',
+									label: 'Expected Expenses (Planned items)',
+									amount: money(data.expected_expenses_minor),
+								},
+								{ key: 'set-asides', label: 'Set-asides', amount: money(data.set_asides_minor) },
+								...(data.covered_by_set_asides_minor !== 0
+									? [{
+											key: 'covered',
+											label: 'Paid from Set-asides (already set aside)',
+											amount: money(data.covered_by_set_asides_minor),
+										}]
+									: []),
+								{ key: 'savings', label: 'Savings target', amount: money(-data.savings_target_minor) },
+								{ key: 'spendable', label: 'Spendable', amount: money(data.spendable_minor), total: true },
+							]}
+						/>
+						<Muted sx={{ mt: 1.5 }}>Each Period starts fresh. The Savings target is set in Settings.</Muted>
+					</HomeCard>
 
 					{savings && savings.period === period && (
-						<section className="card">
-							<h2>Savings</h2>
-							<table className="breakdown">
-								<tbody>
-									<tr>
-										<td>Savings target</td>
-										<td>{money(savings.target_minor)}</td>
-									</tr>
-									<tr>
-										<td>
-											Transferred into savings Accounts
-											{isCurrent ? 'so far' : ''}
-										</td>
-										<td>{money(savings.transferred_minor)}</td>
-									</tr>
-								</tbody>
-							</table>
+						<HomeCard title="Savings">
+							<Breakdown
+								label="Savings"
+								rows={[
+									{ key: 'target', label: 'Savings target', amount: money(savings.target_minor) },
+									{
+										key: 'transferred',
+										label: `Transferred into savings Accounts${isCurrent ? ' so far' : ''}`,
+										amount: money(savings.transferred_minor),
+									},
+								]}
+							/>
 							{savings.target_minor > 0 && (
-								<progress max={savings.target_minor} value={Math.max(0, Math.min(savings.transferred_minor, savings.target_minor))} />
+								<LinearProgress
+									variant="determinate"
+									value={(Math.max(0, Math.min(savings.transferred_minor, savings.target_minor)) / savings.target_minor) * 100}
+									aria-label="Savings target reached"
+									sx={{ mt: 1.5, height: 8, borderRadius: 1 }}
+								/>
 							)}
-						</section>
+						</HomeCard>
 					)}
 
 					{plan && plan.period === period && (
-						<section className="card">
-							<h2>Planned this Period</h2>
+						<HomeCard title="Planned this Period">
 							{plan.occurrences.length === 0 && plan.set_asides.length === 0 && (
-								<p className="muted small">Nothing planned. Add Planned items to see expected Income and Expenses here.</p>
+								<Muted>Nothing planned. Add Planned items to see expected Income and Expenses here.</Muted>
 							)}
 							{plan.occurrences.length > 0 && (
-								<table className="breakdown">
-									<tbody>
-										{plan.occurrences.map((o) => (
-											<tr key={`${o.planned_item_id}-${o.due_date}`}>
-												<td>
-													{dayLabel(o.due_date)}
-													{' '}
-													·
-													{o.description}
-													{' '}
-													{o.set_aside && <span className="badge muted-badge">covered by its Set-aside</span>}
-												</td>
-												<td>{money(o.amount_minor)}</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
+								<Breakdown
+									label="Planned this Period"
+									rows={plan.occurrences.map((o) => ({
+										key: `${o.planned_item_id}-${o.due_date}`,
+										label: (
+											<>
+												{`${dayLabel(o.due_date)} · ${o.description}`}
+												{o.set_aside && (
+													<Chip
+														size="small"
+														variant="outlined"
+														label="covered by its Set-aside"
+														sx={{ ml: 1, color: 'text.secondary' }}
+													/>
+												)}
+											</>
+										),
+										amount: money(o.amount_minor),
+									}))}
+								/>
 							)}
 							{plan.set_asides.length > 0 && (
 								<>
-									<h2>Set-asides</h2>
-									<table className="breakdown">
-										<tbody>
-											{plan.set_asides.map((a) => (
-												<tr key={a.planned_item_id}>
-													<td>
-														{a.description}
-														{' '}
-														<span className="muted small">
-															{formatMinor(a.item_amount_minor, currency)}
-															{' '}
-															{scheduleLabel(a.schedule).toLowerCase()}
-														</span>
-													</td>
-													<td>{money(a.amount_minor)}</td>
-												</tr>
-											))}
-										</tbody>
-									</table>
+									<Typography variant="h6" component="h2" sx={{ mt: 2, mb: 1 }}>Set-asides</Typography>
+									<Breakdown
+										label="Set-asides"
+										rows={plan.set_asides.map((a) => ({
+											key: a.planned_item_id,
+											label: (
+												<>
+													{a.description}
+													{' '}
+													<Typography component="span" variant="body2" color="textSecondary">
+														{`${formatMinor(a.item_amount_minor, currency)} ${scheduleLabel(a.schedule).toLowerCase()}`}
+													</Typography>
+												</>
+											),
+											amount: money(a.amount_minor),
+										}))}
+									/>
 								</>
 							)}
-						</section>
+						</HomeCard>
 					)}
 				</>
 			)}
