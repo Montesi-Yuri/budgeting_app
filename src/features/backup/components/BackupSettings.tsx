@@ -1,28 +1,51 @@
 import { useEffect, useState } from 'react'
 import { open, save } from '@tauri-apps/plugin-dialog'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { BackupSchedule, errorMessage, backupApi } from '@/shared/api'
+import { ErrorAlert, useNotify } from '@/shared/ui'
 import { backupFileName } from '../lib/backup'
 import RestoreBackup from './RestoreBackup'
 
 const FILTERS = [{ name: 'Backup', extensions: ['age'] }]
 
+function Subheading({ children }: { children: React.ReactNode }) {
+	return <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 500, mt: 2.5, mb: 1 }}>{children}</Typography>
+}
+
+function PassphraseField({ value, onChange }: { value: string, onChange: (value: string) => void }) {
+	return (
+		<TextField
+			type="password"
+			label="Passphrase"
+			value={value}
+			onChange={(e) => onChange(e.target.value)}
+			sx={{ flex: { xs: 1, sm: '0 1 260px' } }}
+		/>
+	)
+}
+
 /** "Export backup": enter a passphrase, choose where to save, write one encrypted file. */
 function ExportBackup() {
+	const notify = useNotify()
 	const [passphrase, setPassphrase] = useState('')
 	const [busy, setBusy] = useState(false)
-	const [message, setMessage] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
 
 	async function exportBackup(e: React.FormEvent) {
 		e.preventDefault()
 		setError(null)
-		setMessage(null)
 		const path = await save({ defaultPath: backupFileName(new Date()), filters: FILTERS })
 		if (!path) return
 		setBusy(true)
 		try {
 			await backupApi.export(path, passphrase)
-			setMessage(`Backup saved to ${path}.`)
+			notify(`Backup saved to ${path}.`)
 			setPassphrase('')
 		} catch (err) {
 			setError(errorMessage(err))
@@ -32,19 +55,15 @@ function ExportBackup() {
 	}
 
 	return (
-		<form className="form" onSubmit={exportBackup}>
-			<div className="row">
-				<label className="field">
-					<span>Passphrase</span>
-					<input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
-				</label>
-				<button type="submit" className="primary" disabled={busy || !passphrase}>
+		<Box component="form" onSubmit={exportBackup}>
+			<Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+				<PassphraseField value={passphrase} onChange={setPassphrase} />
+				<Button type="submit" variant="contained" disabled={busy || !passphrase} sx={{ flexShrink: 0 }}>
 					{busy ? 'Exporting…' : 'Export backup…'}
-				</button>
-			</div>
-			{message && <p className="muted">{message}</p>}
-			{error && <p className="error">{error}</p>}
-		</form>
+				</Button>
+			</Stack>
+			<ErrorAlert message={error} />
+		</Box>
 	)
 }
 
@@ -79,64 +98,63 @@ function WeeklyBackup() {
 		}
 	}
 
-	if (error && !schedule) return <p className="error">{error}</p>
+	if (error && !schedule) return <ErrorAlert message={error} />
 	if (!schedule?.available) return null
 	return (
 		<>
-			<h3>Weekly Backup</h3>
-			<p className="muted small">
+			<Subheading>Weekly Backup</Subheading>
+			<Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
 				Once a week this PC writes a Backup to a folder you choose (it can be a OneDrive folder) and keeps the last 8.
 				The passphrase is kept in the Windows credential store, so it isn't asked again. The folder is a setting of
 				this Device only.
-			</p>
+			</Typography>
 			{schedule.folder
 				? (
-						<p>
+						<Typography variant="body2" sx={{ mb: 1.5, wordBreak: 'break-all' }}>
 							Folder
 							{' '}
-							<code>{schedule.folder}</code>
+							<Box component="code" sx={{ fontFamily: 'monospace' }}>{schedule.folder}</Box>
 							{schedule.latest && (
-								<span className="muted small">
+								<Typography component="span" variant="body2" color="textSecondary">
 									{' '}
 									· latest
+									{' '}
 									{schedule.latest}
-								</span>
+								</Typography>
 							)}
-						</p>
+						</Typography>
 					)
 				: (
-						<p className="muted">Off.</p>
+						<Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>Off.</Typography>
 					)}
-			{schedule.last_error && <p className="error">{schedule.last_error}</p>}
-			<form
-				className="form"
+			<ErrorAlert message={schedule.last_error} />
+			<Stack
+				component="form"
+				spacing={1.5}
 				onSubmit={(e) => {
 					e.preventDefault()
 					if (folder) void apply(folder)
 				}}
 			>
-				<div className="row">
-					<button type="button" onClick={choose}>
+				<Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+					<Button variant="outlined" onClick={() => void choose()} sx={{ flexShrink: 0 }}>
 						Choose folder…
-					</button>
-					<span className="muted small">{folder ?? ''}</span>
-				</div>
-				<div className="row">
-					<label className="field">
-						<span>Passphrase</span>
-						<input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
-					</label>
-					<button type="submit" className="primary" disabled={busy || !folder || !passphrase}>
+					</Button>
+					<Typography variant="body2" color="textSecondary" sx={{ wordBreak: 'break-all' }}>{folder ?? ''}</Typography>
+				</Stack>
+				<Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+					<PassphraseField value={passphrase} onChange={setPassphrase} />
+					<Button type="submit" variant="contained" disabled={busy || !folder || !passphrase}>
 						{schedule.folder ? 'Change' : 'Turn on'}
-					</button>
+					</Button>
 					{schedule.folder && (
-						<button type="button" className="danger" disabled={busy} onClick={() => void apply(null)}>
+						<Button variant="outlined" color="error" disabled={busy} onClick={() => void apply(null)}>
 							Turn off
-						</button>
+						</Button>
 					)}
-				</div>
-			</form>
-			{error && <p className="error">{error}</p>}
+				</Stack>
+			</Stack>
+			<ErrorAlert message={error} />
 		</>
 	)
 }
@@ -144,18 +162,20 @@ function WeeklyBackup() {
 /** Settings → Backup: export, restore and the weekly automatic Backup. */
 export default function BackupSettings({ onRestored }: { onRestored?: () => void }) {
 	return (
-		<section className="card">
-			<h2>Backup</h2>
-			<p className="muted small">
-				A Backup is a file with all your data, encrypted with a passphrase. Without the passphrase it can't be
-				restored. Restoring adds only the changes this Device doesn't have yet. Paired Devices are not in a Backup:
-				after restoring on a new installation, pair them again.
-			</p>
-			<h3>Export</h3>
-			<ExportBackup />
-			<h3>Restore</h3>
-			<RestoreBackup onRestored={onRestored} />
-			<WeeklyBackup />
-		</section>
+		<Card variant="outlined">
+			<CardContent>
+				<Typography variant="h6" component="h2" gutterBottom>Backup</Typography>
+				<Typography variant="body2" color="textSecondary">
+					A Backup is a file with all your data, encrypted with a passphrase. Without the passphrase it can't be
+					restored. Restoring adds only the changes this Device doesn't have yet. Paired Devices are not in a Backup:
+					after restoring on a new installation, pair them again.
+				</Typography>
+				<Subheading>Export</Subheading>
+				<ExportBackup />
+				<Subheading>Restore</Subheading>
+				<RestoreBackup onRestored={onRestored} />
+				<WeeklyBackup />
+			</CardContent>
+		</Card>
 	)
 }

@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react'
+import Box from '@mui/material/Box'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
 import { AppInfo, settingsApi } from '@/shared/api'
 import { BackupSettings } from '@/features/backup'
 import CurrencyPicker from './CurrencyPicker'
@@ -13,48 +18,53 @@ type Props = {
 }
 
 export default function SettingsPage({ currency, onCurrencyChange, onRestored }: Props) {
-	const [info, setInfo] = useState<AppInfo | null>(null)
+	// undefined until `appInfo()` answers; null when it failed (then this is the PC).
+	const [info, setInfo] = useState<AppInfo | null | undefined>(undefined)
 	const [saved, setSaved] = useState(false)
 	useEffect(() => {
 		settingsApi.appInfo().then(setInfo, () => setInfo(null))
 	}, [])
 
 	return (
-		<>
-			<h1>Settings</h1>
-			<section className="card">
-				<h2>Currency</h2>
-				<p className="muted">
-					Every amount is shown in this Currency. Changing it does not convert amounts that are already entered.
-				</p>
-				<CurrencyPicker
-					key={currency}
-					initial={currency}
-					submitLabel="Save"
-					onSubmit={async (code) => {
-						await onCurrencyChange(code)
-						setSaved(true)
-					}}
-				/>
-				{saved && <p className="muted">Saved.</p>}
-			</section>
+		<Stack spacing={2}>
+			<Card variant="outlined">
+				<CardContent>
+					<Typography variant="h6" component="h2" gutterBottom>Currency</Typography>
+					<Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+						Every amount is shown in this Currency. Changing it does not convert amounts that are already entered.
+					</Typography>
+					<CurrencyPicker
+						key={currency}
+						initial={currency}
+						submitLabel="Save"
+						onSubmit={async (code) => {
+							await onCurrencyChange(code)
+							setSaved(true)
+						}}
+					/>
+					{saved && <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>Saved.</Typography>}
+				</CardContent>
+			</Card>
 			<SavingsTargetForm currency={currency} />
 			<BackupSettings onRestored={onRestored} />
-			<SyncSettings mobile={info?.mobile ?? false} />
+			{/* Only once the layout is known: PairWithPc picks scanning or pasting when it mounts. */}
+			{info !== undefined && <SyncSettings mobile={info?.mobile ?? false} />}
 			{info && (
-				<section className="card">
-					<h2>This Device</h2>
-					<p className="muted small">
-						Device id
-						{' '}
-						<code>{info.device_id}</code>
-						{' '}
-						· schema
-						{' '}
-						{info.schema_version}
-					</p>
-				</section>
+				<Card variant="outlined">
+					<CardContent>
+						<Typography variant="h6" component="h2" gutterBottom>This Device</Typography>
+						<Typography variant="body2" color="textSecondary" sx={{ wordBreak: 'break-all' }}>
+							Device id
+							{' '}
+							<Box component="code" sx={{ fontFamily: 'monospace' }}>{info.device_id}</Box>
+							{' '}
+							· schema
+							{' '}
+							{info.schema_version}
+						</Typography>
+					</CardContent>
+				</Card>
 			)}
-		</>
+		</Stack>
 	)
 }

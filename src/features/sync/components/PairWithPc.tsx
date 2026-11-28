@@ -1,11 +1,17 @@
 import { useState } from 'react'
+import Button from '@mui/material/Button'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { errorMessage, JoinResult, syncApi } from '@/shared/api'
+import { ErrorAlert } from '@/shared/ui'
 import { scannedPairingCode } from '../lib/pairing'
 import { scanPairingCode } from '../lib/scanner'
 
 type Props = {
 	/** The phone build: scan the QR code with the camera. */
 	mobile: boolean
+	/** Called once joined and synced. Showing the outcome (e.g. through `useNotify()`) is up to the caller. */
 	onJoined: (joined: JoinResult) => void
 	/** "Scan the QR code" or, when rescanning to refresh the PC's address, a different label. */
 	scanLabel?: string
@@ -68,36 +74,41 @@ export default function PairWithPc({ mobile, onJoined, scanLabel = 'Pair with PC
 	}
 
 	return (
-		<div className="pair-with-pc">
+		<Stack spacing={1.5} sx={{ alignItems: 'flex-start' }}>
 			{mobile && (
-				<button className="primary big" disabled={busy !== null} onClick={() => void scanAndJoin()}>
+				<Button variant="contained" size="large" fullWidth disabled={busy !== null} onClick={() => void scanAndJoin()}>
 					{busy ?? scanLabel}
-				</button>
+				</Button>
 			)}
 			{mobile && !pasting && (
-				<button className="link" onClick={() => setPasting(true)}>
+				<Button onClick={() => setPasting(true)}>
 					Paste the pairing code instead
-				</button>
+				</Button>
 			)}
 			{pasting && (
 				<>
-					<p className="muted small">
+					<Typography variant="body2" color="textSecondary">
 						On the PC, open Settings → Sync → Pair new device, then
 						{' '}
 						{mobile ? 'paste' : 'copy and paste'}
 						{' '}
-						the pairing
-						code here.
-					</p>
-					<textarea rows={2} className="code" value={text} onChange={(e) => setText(e.target.value)} />
-					<div className="actions">
-						<button disabled={!text.trim() || busy !== null} onClick={() => void pasteAndJoin()}>
-							{busy && !mobile ? busy : 'Pair'}
-						</button>
-					</div>
+						the pairing code here.
+					</Typography>
+					<TextField
+						label="Pairing code"
+						multiline
+						minRows={2}
+						fullWidth
+						value={text}
+						onChange={(e) => setText(e.target.value)}
+						slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all' } } }}
+					/>
+					<Button variant={mobile ? 'outlined' : 'contained'} disabled={!text.trim() || busy !== null} onClick={() => void pasteAndJoin()}>
+						{busy && !mobile ? busy : 'Pair'}
+					</Button>
 				</>
 			)}
-			{error && <p className="error small">{error}</p>}
-		</div>
+			<ErrorAlert message={error} />
+		</Stack>
 	)
 }
