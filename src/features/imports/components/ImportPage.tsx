@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import ListItemText from '@mui/material/ListItemText'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableContainer from '@mui/material/TableContainer'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import UploadFileIcon from '@mui/icons-material/UploadFile'
 import { AccountWithBalance, errorMessage, ImportBatch, ImportPreview, ImportProfile, ImportSummary, accountsApi, importsApi } from '@/shared/api'
 import { formatMinor } from '@/shared/lib/money'
-import { Money } from '@/shared/ui'
+import { ErrorAlert, Money } from '@/shared/ui'
 import { guessColumns, guessDelimiter, importResultText } from '../lib/imports'
 import ImportProfileForm from './ImportProfileForm'
 
@@ -118,52 +137,46 @@ export default function ImportPage({ currency }: { currency: string }) {
 	}
 
 	if (accounts && accounts.length === 0) {
-		return (
-			<>
-				<h1>Import</h1>
-				<p className="muted">Add an Account first.</p>
-			</>
-		)
+		return <Typography color="textSecondary">Add an Account first.</Typography>
 	}
 
 	const canImport = !!file && !!profile && !draft && !!preview && !preview.problem && preview.rows_with_errors === 0 && preview.total_rows > 0
 
 	return (
-		<>
-			<div className="heading">
-				<h1>Import</h1>
-				{profile && !draft && (
-					<button onClick={() => setDraft(profile)}>Edit Import profile</button>
-				)}
-			</div>
-			{error && <p className="error">{error}</p>}
+		<Stack spacing={2}>
+			<ErrorAlert message={error} />
 			{accounts && (
-				<div className="row toolbar">
-					<label className="field">
-						<span>Account</span>
-						<select value={accountId ?? ''} onChange={(e) => changeAccount(e.target.value)}>
-							{accounts.map((a) => (
-								<option key={a.id} value={a.id}>
-									{a.name}
-								</option>
-							))}
-						</select>
-					</label>
-					<label className="field">
-						<span>Bank CSV file</span>
-						<input type="file" accept=".csv,.txt,text/csv" onChange={(e) => chooseFile(e.currentTarget)} />
-					</label>
-				</div>
+				<Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+					<TextField
+						select
+						label="Account"
+						value={accountId ?? ''}
+						onChange={(e) => changeAccount(e.target.value)}
+						sx={{ minWidth: 220 }}
+					>
+						{accounts.map((a) => (
+							<MenuItem key={a.id} value={a.id}>
+								{a.name}
+							</MenuItem>
+						))}
+					</TextField>
+					<Button component="label" variant="outlined" startIcon={<UploadFileIcon />}>
+						Choose bank CSV file
+						{/* The one native input left: the browser's file picker needs it. The Button is its visible face. */}
+						<input hidden type="file" accept=".csv,.txt,text/csv" onChange={(e) => chooseFile(e.currentTarget)} />
+					</Button>
+					{file && <Typography variant="body2" color="textSecondary">{file.name}</Typography>}
+					<Box sx={{ flexGrow: 1 }} />
+					{profile && !draft && (
+						<Button onClick={() => setDraft(profile)}>Edit Import profile</Button>
+					)}
+				</Stack>
 			)}
 			{profile === null && !file && (
-				<p className="muted">This Account has no Import profile yet. Choose a CSV file to set one up.</p>
+				<Typography color="textSecondary">This Account has no Import profile yet. Choose a CSV file to set one up.</Typography>
 			)}
 			{profile && !draft && (
-				<p className="muted small">
-					Using the Import profile “
-					{profile.name}
-					”.
-				</p>
+				<Typography variant="body2" color="textSecondary">{`Using the Import profile “${profile.name}”.`}</Typography>
 			)}
 
 			{summary && <ImportResult summary={summary} currency={currency} />}
@@ -182,139 +195,113 @@ export default function ImportPage({ currency }: { currency: string }) {
 			{file && preview && <PreviewTable preview={preview} currency={currency} fileName={file.name} />}
 
 			{canImport && (
-				<div className="actions">
-					<button className="primary" disabled={busy} onClick={runImport}>
-						Import
-						{' '}
-						{preview!.total_rows}
-						{' '}
-						lines into this Account
-					</button>
-				</div>
+				<Box>
+					<Button variant="contained" disabled={busy} onClick={runImport}>
+						{`Import ${preview!.total_rows} lines into this Account`}
+					</Button>
+				</Box>
 			)}
 
-			<h2>Import history</h2>
-			{history.length === 0 && <p className="muted">No Imports into this Account yet.</p>}
-			{history.length > 0 && (
-				<ul className="list">
-					{history.map((b) => (
-						<li key={b.id} className="row-item">
-							<span className="date muted small">{new Date(b.imported_at).toLocaleString()}</span>
-							<span className="grow">
-								<span className="name">{b.source_name}</span>
-								<span className="muted small">
-									{b.first_date && ` · ${b.first_date} to ${b.last_date}`}
-								</span>
-							</span>
-							<span className="small">
-								{b.rows_new}
-								{' '}
-								new ·
-								{b.rows_skipped}
-								{' '}
-								skipped
-							</span>
-						</li>
-					))}
-				</ul>
-			)}
-		</>
+			<Box>
+				<Typography variant="h6" component="h2" sx={{ mt: 2 }}>Import history</Typography>
+				{history.length === 0 && <Typography color="textSecondary">No Imports into this Account yet.</Typography>}
+				{history.length > 0 && (
+					<List>
+						{history.map((b) => (
+							<ListItem
+								key={b.id}
+								divider
+								disableGutters
+								secondaryAction={<Typography variant="body2">{`${b.rows_new} new · ${b.rows_skipped} skipped`}</Typography>}
+							>
+								<ListItemText
+									primary={b.source_name}
+									secondary={`${new Date(b.imported_at).toLocaleString()}${b.first_date ? ` · ${b.first_date} to ${b.last_date}` : ''}`}
+								/>
+							</ListItem>
+						))}
+					</List>
+				)}
+			</Box>
+		</Stack>
 	)
 }
 
 function ImportResult({ summary, currency }: { summary: ImportSummary, currency: string }) {
 	const m = summary.balance_mismatch
 	return (
-		<div className="card">
-			<h2>
-				Imported
-				{summary.batch.source_name}
-			</h2>
-			<p>{importResultText(summary.batch.rows_new, summary.batch.rows_skipped)}</p>
-			{m && (
-				<p className="error">
-					The balance doesn't match from line
-					{' '}
-					{m.line}
-					{' '}
-					(
-					{m.date}
-					,
-					{' '}
-					{m.description}
-					): the file says
-					{' '}
-					{formatMinor(m.file_balance_minor, currency)}
-					, the app calculates
-					{formatMinor(m.calculated_balance_minor, currency)}
-					.
-					Check the Opening balance and for Transactions missing or entered twice.
-				</p>
-			)}
-		</div>
+		<Card variant="outlined">
+			<CardContent>
+				<Typography variant="h6" component="h2">{`Imported ${summary.batch.source_name}`}</Typography>
+				<Typography>{importResultText(summary.batch.rows_new, summary.batch.rows_skipped)}</Typography>
+				{m && (
+					<Alert severity="warning" sx={{ mt: 1 }}>
+						{`The balance doesn't match from line ${m.line} (${m.date}, ${m.description}): the file says ${formatMinor(m.file_balance_minor, currency)}, the app calculates ${formatMinor(m.calculated_balance_minor, currency)}. Check the Opening balance and for Transactions missing or entered twice.`}
+					</Alert>
+				)}
+			</CardContent>
+		</Card>
 	)
 }
 
 function PreviewTable({ preview, currency, fileName }: { preview: ImportPreview, currency: string, fileName: string }) {
+	const title = <Typography variant="h6" component="h2" sx={{ mb: 1 }}>{`Preview of ${fileName}`}</Typography>
 	if (preview.problem) {
 		return (
-			<div className="card">
-				<h2>
-					Preview of
-					{fileName}
-				</h2>
-				<p className="error">{preview.problem}</p>
-				<p className="muted small">The first lines of the file:</p>
-				<pre className="small">{preview.first_lines.map((l, i) => `${i + 1}: ${l}`).join('\n')}</pre>
-			</div>
+			<Card variant="outlined">
+				<CardContent>
+					{title}
+					<Alert severity="error" sx={{ mb: 1 }}>{preview.problem}</Alert>
+					<Typography variant="body2" color="textSecondary">The first lines of the file:</Typography>
+					<Typography component="pre" variant="body2" sx={{ fontFamily: 'monospace', overflowX: 'auto', m: 0, mt: 1 }}>
+						{preview.first_lines.map((l, i) => `${i + 1}: ${l}`).join('\n')}
+					</Typography>
+				</CardContent>
+			</Card>
 		)
 	}
 	return (
-		<div className="card">
-			<h2>
-				Preview of
-				{fileName}
-			</h2>
-			<p className="muted small">
-				The first
-				{' '}
-				{preview.rows.length}
-				{' '}
-				of
-				{' '}
-				{preview.total_rows}
-				{' '}
-				lines, as they would be imported.
-				{preview.rows_with_errors > 0 && ` ${preview.rows_with_errors} lines can't be read; fix the profile before importing.`}
-			</p>
-			<ul className="list">
-				{preview.rows.map((r) => (
-					<li key={r.line} className="row-item">
-						<span className="date muted small">
-							{r.line}
-							:
-							{r.date ?? '?'}
-						</span>
-						<span className="grow">
-							<span className="name">{r.description}</span>
-							{r.balance_after_minor !== null && (
-								<span className="muted small">
-									{' '}
-									· balance
-									{formatMinor(r.balance_after_minor, currency)}
-								</span>
-							)}
-							{r.error && (
-								<span className="error small">
-									{' '}
-									{r.error}
-								</span>
-							)}
-						</span>
-						{r.amount_minor !== null ? <Money minor={r.amount_minor} currency={currency} /> : <span className="muted">?</span>}
-					</li>
-				))}
-			</ul>
-		</div>
+		<Card variant="outlined">
+			<CardContent>
+				{title}
+				<Typography variant="body2" color="textSecondary">
+					{`The first ${preview.rows.length} of ${preview.total_rows} lines, as they would be imported.`}
+					{preview.rows_with_errors > 0 && ` ${preview.rows_with_errors} lines can't be read; fix the profile before importing.`}
+				</Typography>
+				<TableContainer>
+					<Table>
+						<TableHead>
+							<TableRow>
+								<TableCell>Line</TableCell>
+								<TableCell>Date</TableCell>
+								<TableCell>Description</TableCell>
+								<TableCell align="right">Balance</TableCell>
+								<TableCell align="right">Amount</TableCell>
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{preview.rows.map((r) => (
+								<TableRow key={r.line}>
+									<TableCell sx={{ color: 'text.secondary' }}>{r.line}</TableCell>
+									<TableCell sx={{ whiteSpace: 'nowrap' }}>{r.date ?? '?'}</TableCell>
+									<TableCell>
+										{r.description}
+										{r.error && <Typography variant="body2" color="error">{r.error}</Typography>}
+									</TableCell>
+									<TableCell align="right" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
+										{r.balance_after_minor !== null ? formatMinor(r.balance_after_minor, currency) : ''}
+									</TableCell>
+									<TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+										{r.amount_minor !== null
+											? <Money minor={r.amount_minor} currency={currency} />
+											: <Typography component="span" color="textSecondary">?</Typography>}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</TableContainer>
+			</CardContent>
+		</Card>
 	)
 }
