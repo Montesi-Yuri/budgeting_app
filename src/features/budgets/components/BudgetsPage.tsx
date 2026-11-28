@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
+import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardActions from '@mui/material/CardActions'
+import CardContent from '@mui/material/CardContent'
+import Chip from '@mui/material/Chip'
+import LinearProgress from '@mui/material/LinearProgress'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { Budget, BudgetPer, BudgetProgress, Category, errorMessage, budgetsApi, categoriesApi } from '@/shared/api'
 import { formatMinor, parseAmount, toAmountInput } from '@/shared/lib/money'
 import { useAction } from '@/shared/hooks'
+import { ErrorAlert, Money, useConfirm } from '@/shared/ui'
 import { categoryChoices } from '@/features/categories'
-import { budgetMeter } from '../lib/budgets'
+import { budgetMeter, MeterTone } from '../lib/budgets'
 
 const today = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD in local time
 
 const PER_LABEL: Record<BudgetPer, string> = { period: 'per Period', week: 'per Week' }
+
+const METER_COLOR: Record<MeterTone, 'primary' | 'warning' | 'error'> = { ok: 'primary', near: 'warning', over: 'error' }
 
 type Editing = { budget: Budget | null } | null
 
@@ -16,6 +29,7 @@ export default function BudgetsPage({ currency }: { currency: string }) {
 	const [categories, setCategories] = useState<Category[]>([])
 	const [editing, setEditing] = useState<Editing>(null)
 	const [error, setError] = useState<string | null>(null)
+	const confirm = useConfirm()
 
 	const reload = useCallback(() => {
 		Promise.all([budgetsApi.progress(today()), categoriesApi.list()]).then(([p, c]) => {
@@ -31,32 +45,46 @@ export default function BudgetsPage({ currency }: { currency: string }) {
 	const nameOf = (id: string) => expenseOptions.find((o) => o.id === id)?.label ?? 'Deleted Category'
 	const money = (minor: number) => formatMinor(minor, currency)
 
-	function end(b: Budget) {
-		if (window.confirm(`End the Budget for "${nameOf(b.category_id)}"? Today is the last day it applies.`)) {
-			run(() => budgetsApi.end(b.id, today()))
-		}
+	async function end(b: Budget) {
+		const ok = await confirm({
+			title: 'End Budget',
+			message: `End the Budget for "${nameOf(b.category_id)}"? Today is the last day it applies.`,
+			confirmLabel: 'End',
+			destructive: true,
+		})
+		if (ok) run(() => budgetsApi.end(b.id, today()))
 	}
 
-	function remove(b: Budget) {
-		if (window.confirm(`Delete the Budget for "${nameOf(b.category_id)}"?`)) run(() => budgetsApi.delete(b.id))
+	async function remove(b: Budget) {
+		const ok = await confirm({
+			title: 'Delete Budget',
+			message: `Delete the Budget for "${nameOf(b.category_id)}"?`,
+			confirmLabel: 'Delete',
+			destructive: true,
+		})
+		if (ok) run(() => budgetsApi.delete(b.id))
 	}
 
 	return (
-		<>
-			<div className="heading">
-				<h1>Budgets</h1>
+		<Stack spacing={2}>
+			<Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
+				<Typography variant="body2" color="textSecondary">
+					A Budget is an optional spending limit for an expense Category, per Period or per Week. A Budget on a parent
+					Category covers its children. It only warns when a Category goes over: it doesn't reserve money, and Spendable
+					still covers all spending.
+				</Typography>
 				{editing === null && (
-					<button className="primary" onClick={() => setEditing({ budget: null })} disabled={expenseOptions.length === 0}>
+					<Button
+						variant="contained"
+						onClick={() => setEditing({ budget: null })}
+						disabled={expenseOptions.length === 0}
+						sx={{ flexShrink: 0 }}
+					>
 						Add Budget
-					</button>
+					</Button>
 				)}
-			</div>
-			<p className="muted small">
-				A Budget is an optional spending limit for an expense Category, per Period or per Week. A Budget on a parent
-				Category covers its children. It only warns when a Category goes over: it doesn't reserve money, and Spendable
-				still covers all spending.
-			</p>
-			{error && <p className="error">{error}</p>}
+			</Stack>
+			<ErrorAlert message={error} />
 
 			{editing && (
 				<BudgetForm
@@ -73,87 +101,79 @@ export default function BudgetsPage({ currency }: { currency: string }) {
 			)}
 
 			{progress && progress.length === 0 && !editing && (
-				<p className="muted">
+				<Typography color="textSecondary">
 					{expenseOptions.length === 0
 						? 'Add an expense Category first, then you can give it a Budget.'
 						: 'No Budgets yet. Add one to see how much of a Category\'s limit is left this Period or Week.'}
-				</p>
+				</Typography>
 			)}
 
 			{progress?.map((p) => {
 				const b = p.budget
+				const name = nameOf(b.category_id)
 				const meter = budgetMeter(p.spent_minor, b.amount_minor)
 				return (
-					<section key={b.id} className={p.over ? 'card budget over' : 'card budget'}>
-						<div className="budget-head">
-							<span className="name">
-								{nameOf(b.category_id)}
-								{' '}
-								{p.state === 'broken' && <span className="badge broken">Broken: Category deleted</span>}
-								{p.over && (
-									<span className="badge over">
-										Over by
-										{money(-p.left_minor)}
-									</span>
+					<Card key={b.id} component="section" variant="outlined" sx={p.over ? { borderColor: 'error.main' } : undefined}>
+						<CardContent sx={{ pb: 0 }}>
+							<Stack spacing={1}>
+								<Stack
+									direction="row"
+									sx={{ flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5, rowGap: 0.5 }}
+								>
+									<Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+										<Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>{name}</Typography>
+										{p.state === 'broken' && <Chip size="small" color="error" label="Broken: Category deleted" />}
+										{p.over && <Chip size="small" color="error" label={`Over by ${money(-p.left_minor)}`} />}
+										{p.state === 'upcoming' && <Chip size="small" variant="outlined" label={`Starts ${b.valid_from}`} />}
+										{p.state === 'ended' && <Chip size="small" variant="outlined" label={`Ended ${b.valid_to}`} />}
+									</Stack>
+									<Typography variant="body2" color="textSecondary">
+										<Money minor={b.amount_minor} currency={currency} />
+										{` ${PER_LABEL[b.per]}`}
+									</Typography>
+								</Stack>
+								{p.state === 'active' && p.range && (
+									<>
+										<LinearProgress
+											variant="determinate"
+											value={meter.percent}
+											color={METER_COLOR[meter.tone]}
+											aria-label={`${name}: ${meter.percent}% of the Budget spent`}
+											sx={{ height: 8, borderRadius: 4 }}
+										/>
+										<Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1.5 }}>
+											<Typography variant="body2">
+												{'Spent '}
+												<Money minor={p.spent_minor} currency={currency} />
+											</Typography>
+											<Typography
+												variant="body2"
+												sx={{ fontVariantNumeric: 'tabular-nums', color: p.left_minor < 0 ? 'error.main' : undefined }}
+											>
+												{p.left_minor < 0 ? `${money(-p.left_minor)} over` : `${money(p.left_minor)} left`}
+											</Typography>
+										</Stack>
+										<Typography variant="body2" color="textSecondary">
+											{`${b.per === 'week' ? 'This Week' : 'This Period'}: ${p.range.from} to ${p.range.to}`}
+										</Typography>
+									</>
 								)}
-								{p.state === 'upcoming' && (
-									<span className="badge muted-badge">
-										Starts
-										{b.valid_from}
-									</span>
+								{p.state === 'broken' && (
+									<Typography variant="body2" color="textSecondary">
+										This Budget is not applied. Edit it to pick another Category.
+									</Typography>
 								)}
-								{p.state === 'ended' && (
-									<span className="badge muted-badge">
-										Ended
-										{b.valid_to}
-									</span>
-								)}
-							</span>
-							<span className="muted small">
-								{money(b.amount_minor)}
-								{' '}
-								{PER_LABEL[b.per]}
-							</span>
-						</div>
-						{p.state === 'active' && p.range && (
-							<>
-								<div className={`meter ${meter.tone}`} role="progressbar" aria-valuenow={meter.percent} aria-valuemin={0} aria-valuemax={100}>
-									<span style={{ width: `${meter.percent}%` }} />
-								</div>
-								<div className="budget-head small">
-									<span>
-										Spent
-										{' '}
-										<span className="amount">{money(p.spent_minor)}</span>
-									</span>
-									<span className={p.left_minor < 0 ? 'amount negative' : 'amount'}>
-										{p.left_minor < 0 ? `${money(-p.left_minor)} over` : `${money(p.left_minor)} left`}
-									</span>
-								</div>
-								<span className="muted small">
-									{b.per === 'week' ? 'This Week' : 'This Period'}
-									:
-									{p.range.from}
-									{' '}
-									to
-									{p.range.to}
-								</span>
-							</>
-						)}
-						{p.state === 'broken' && (
-							<span className="muted small">This Budget is not applied. Edit it to pick another Category.</span>
-						)}
-						<div className="actions">
-							<button onClick={() => setEditing({ budget: b })}>Edit</button>
-							{p.state !== 'ended' && p.state !== 'upcoming' && <button onClick={() => end(b)}>End</button>}
-							<button className="danger" onClick={() => remove(b)}>
-								Delete
-							</button>
-						</div>
-					</section>
+							</Stack>
+						</CardContent>
+						<CardActions>
+							<Button onClick={() => setEditing({ budget: b })}>Edit</Button>
+							{p.state !== 'ended' && p.state !== 'upcoming' && <Button onClick={() => end(b)}>End</Button>}
+							<Button color="error" onClick={() => remove(b)}>Delete</Button>
+						</CardActions>
+					</Card>
 				)
 			})}
-		</>
+		</Stack>
 	)
 }
 
@@ -185,49 +205,58 @@ function BudgetForm({ currency, options, budget, onSubmit, onCancel }: FormProps
 	}
 
 	return (
-		<form className="card form" onSubmit={submit}>
-			<h2>{budget ? 'Edit Budget' : 'New Budget'}</h2>
-			<label className="field">
-				<span>Expense Category</span>
-				<select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-					{!known && budget && <option value={budget.category_id}>Deleted Category (pick another)</option>}
-					{options.map((o) => (
-						<option key={o.id} value={o.id}>
-							{o.label}
-						</option>
-					))}
-				</select>
-			</label>
-			<div className="row">
-				<label className="field">
-					<span>
-						Amount (
-						{currency}
-						)
-					</span>
-					<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="400.00" autoFocus />
-				</label>
-				<label className="field">
-					<span>Per</span>
-					<select value={per} onChange={(e) => setPer(e.target.value as BudgetPer)}>
-						<option value="period">Period (calendar month)</option>
-						<option value="week">Week (Monday to Sunday)</option>
-					</select>
-				</label>
-				<label className="field">
-					<span>Starts applying on</span>
-					<input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-				</label>
-			</div>
-			{error && <p className="error">{error}</p>}
-			<div className="actions">
-				<button type="submit" className="primary">
-					{budget ? 'Save' : 'Add Budget'}
-				</button>
-				<button type="button" onClick={onCancel}>
-					Cancel
-				</button>
-			</div>
-		</form>
+		<Card component="form" variant="outlined" onSubmit={submit}>
+			<CardContent>
+				<Typography variant="h6" component="h2" sx={{ mb: 2 }}>{budget ? 'Edit Budget' : 'New Budget'}</Typography>
+				<Stack spacing={2}>
+					<TextField
+						select
+						label="Expense Category"
+						value={categoryId}
+						onChange={(e) => setCategoryId(e.target.value)}
+						fullWidth
+					>
+						{!known && budget && <MenuItem value={budget.category_id}>Deleted Category (pick another)</MenuItem>}
+						{options.map((o) => (
+							<MenuItem key={o.id} value={o.id}>{o.label}</MenuItem>
+						))}
+					</TextField>
+					<Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+						<TextField
+							label={`Amount (${currency})`}
+							value={amount}
+							onChange={(e) => setAmount(e.target.value)}
+							placeholder="400.00"
+							autoFocus
+							slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+							sx={{ flex: 1 }}
+						/>
+						<TextField
+							select
+							label="Per"
+							value={per}
+							onChange={(e) => setPer(e.target.value as BudgetPer)}
+							sx={{ flex: 1 }}
+						>
+							<MenuItem value="period">Period (calendar month)</MenuItem>
+							<MenuItem value="week">Week (Monday to Sunday)</MenuItem>
+						</TextField>
+						<TextField
+							type="date"
+							label="Starts applying on"
+							value={validFrom}
+							onChange={(e) => setValidFrom(e.target.value)}
+							slotProps={{ inputLabel: { shrink: true } }}
+							sx={{ flex: 1 }}
+						/>
+					</Stack>
+				</Stack>
+				<ErrorAlert message={error} />
+			</CardContent>
+			<CardActions sx={{ px: 2, pb: 2 }}>
+				<Button type="submit" variant="contained">{budget ? 'Save' : 'Add Budget'}</Button>
+				<Button onClick={onCancel}>Cancel</Button>
+			</CardActions>
+		</Card>
 	)
 }
