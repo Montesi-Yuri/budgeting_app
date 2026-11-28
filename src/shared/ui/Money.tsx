@@ -6,8 +6,6 @@ export default function Money({ minor, currency }: { minor: number, currency: st
 	return (
 		<Box
 			component="span"
-			// "amount" only keeps the old `.net .amount` rule working until styles.css goes (ticket 13).
-			className="amount"
 			sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: minor < 0 ? 'error.main' : undefined }}
 		>
 			{formatMinor(minor, currency)}

@@ -80,6 +80,7 @@ npm run typecheck && npm run lint && npm test
 - **The plain `chrome --headless --screenshot` CLI is not enough.** Chrome enforces a minimum window width of about 500px, so a 390px phone shot is a crop of a wider layout. The driver uses CDP device-metrics emulation instead.
 - **The app follows the OS colour scheme.** On a PC in dark mode, a "light" screenshot comes out dark unless the scheme is forced. `open` always sets `prefers-color-scheme` explicitly.
 - **React StrictMode doubles everything.** In dev, every load shows each command twice in `calls`, and `emit` reaches twice as many listeners. That's expected, not a bug.
+- **`fill` can't set an MUI `TextField select`** (it isn't an input). Open it with `eval`, dispatching a `mousedown` on its `[role=combobox]` element (`el.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))`), then `click <option>`; `wait 500` before a screenshot while the menu fades in. `Autocomplete` pickers (Category, Currency) take `click` on the field, then `type` and `key Enter`.
 - **`click` takes the first match.** It tries an exact match, then a prefix, then a substring. `click Add` hits "Add" rather than "Add Account" because exact matches win. If you get the wrong element, use the full label (check it with `text`).
 
 ## Troubleshooting

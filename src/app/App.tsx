@@ -85,7 +85,7 @@ export default function App() {
 		if (currency === undefined || mobile === undefined) {
 			return (
 				<Container component="main" sx={{ py: 3 }}>
-					<Typography color="text.secondary">Loading…</Typography>
+					<Typography color="textSecondary">Loading…</Typography>
 				</Container>
 			)
 		}

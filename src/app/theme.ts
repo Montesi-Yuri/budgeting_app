@@ -14,12 +14,17 @@ const COMPACT: Components<Theme> = {
 	MuiMenuItem: { defaultProps: { dense: true } },
 }
 
+/** The phone: Snackbars sit above the bottom navigation (56px) instead of covering it. */
+const PHONE: Components<Theme> = {
+	MuiSnackbar: { styleOverrides: { root: { bottom: 'calc(56px + 8px + env(safe-area-inset-bottom))' } } },
+}
+
 /** The stock Material look; light or dark follows the system (ADR 0004). */
 export function createAppTheme(mobile: boolean) {
 	return createTheme({
 		cssVariables: true,
 		colorSchemes: { light: true, dark: true },
 		typography: { fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif' },
-		components: mobile ? {} : COMPACT,
+		components: mobile ? PHONE : COMPACT,
 	})
 }

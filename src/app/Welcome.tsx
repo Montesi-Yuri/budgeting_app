@@ -17,7 +17,7 @@ function Section({ children }: { children: React.ReactNode }) {
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-	return <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{children}</Typography>
+	return <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>{children}</Typography>
 }
 
 /** First launch: no Currency yet. Choose one, pair with another Device, or restore a Backup. */
@@ -26,8 +26,6 @@ export default function Welcome({ mobile, onReady, onCurrencyChosen }: Props) {
 		<Container
 			component="main"
 			maxWidth="sm"
-			// "phone" keeps the touch sizes of the parts not yet migrated (styles.css, until ticket 13).
-			className={mobile ? 'phone' : undefined}
 			sx={{ pt: mobile ? '6vh' : '15vh', pb: 6 }}
 		>
 			<Typography variant="h4" component="h1" sx={{ mb: 2 }}>Welcome</Typography>

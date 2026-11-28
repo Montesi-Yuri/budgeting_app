@@ -94,8 +94,7 @@ function DesktopShell({ view, onNavigate, pending, pageKey, children }: Props) {
 /** The phone: the view's title on top, the phone's views in a bottom navigation bar. */
 function PhoneShell({ view, onNavigate, pending, pageKey, children }: Props) {
 	return (
-		// "phone" keeps the touch sizes of the views not yet migrated (styles.css, until ticket 13).
-		<Box className="phone" sx={{ pb: 'calc(56px + env(safe-area-inset-bottom))' }}>
+		<Box sx={{ pb: 'calc(56px + env(safe-area-inset-bottom))' }}>
 			<AppBar position="sticky">
 				<Toolbar variant="dense">
 					<Typography variant="h6" component="div" noWrap>{title(view)}</Typography>

@@ -31,3 +31,5 @@
 **Not verified:** the Tauri window itself and the Android build; `ConfirmDialog` and `useNotify` have no callers yet (the slice tickets add them).
 
 **Notes for the slices:** the app bar now shows the view's title, so a page `<h1>` that repeats it can go. The JS bundle is ~540 kB (Vite warns above 500 kB); fine for a local app, code splitting per view is possible later.
+
+**Later (ticket 13):** `Typography color="text.secondary"` doesn't style the text on MUI 9.6 (use `color="textSecondary"`); every use was swept. The `phone`/`amount` transitional classes are gone with `styles.css`.
