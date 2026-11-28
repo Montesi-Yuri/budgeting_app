@@ -1,9 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Chip from '@mui/material/Chip'
+import LinearProgress from '@mui/material/LinearProgress'
+import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import Typography from '@mui/material/Typography'
 import { errorMessage, Forecast, forecastApi, ForecastPoint } from '@/shared/api'
-import { formatMinor } from '@/shared/lib/money'
 import { localToday, periodLabel } from '@/shared/lib/periods'
 import { useDataChanged, useWhenVisible } from '@/shared/hooks'
+import { ErrorAlert, Money } from '@/shared/ui'
 import { confidenceText, netBars } from '../lib/forecast'
+
+function Section({ title, label, children }: { title?: string, label?: string, children: React.ReactNode }) {
+	return (
+		<Paper component="section" variant="outlined" aria-label={label} sx={{ p: 2, mb: 2 }}>
+			{title && <Typography variant="h6" component="h2" sx={{ mb: 1 }}>{title}</Typography>}
+			{children}
+		</Paper>
+	)
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+	return <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>{children}</Typography>
+}
+
+/** Planned items and Everyday spending: hidden on narrow screens, as before. */
+const wideOnly = { display: { xs: 'none', sm: 'table-cell' } }
 
 export default function ForecastPage({ currency }: { currency: string }) {
 	const [forecast, setForecast] = useState<Forecast | null>(null)
@@ -24,12 +52,10 @@ export default function ForecastPage({ currency }: { currency: string }) {
 	useWhenVisible(reload)
 	useDataChanged(reload)
 
-	const money = (minor: number, className = 'amount') => (
-		<span className={minor < 0 ? `${className} negative` : className}>{formatMinor(minor, currency)}</span>
-	)
+	const money = (minor: number) => <Money minor={minor} currency={currency} />
 
-	if (error) return <p className="error">{error}</p>
-	if (!forecast) return <p className="muted">Loading…</p>
+	if (error) return <ErrorAlert message={error} />
+	if (!forecast) return <Typography color="textSecondary">Loading…</Typography>
 
 	const lowConfidence = confidenceText(forecast.complete_periods)
 	const endOfPeriodLabel = `End of ${periodLabel(forecast.end_of_period.date.slice(0, 7))}`
@@ -37,107 +63,118 @@ export default function ForecastPage({ currency }: { currency: string }) {
 	const bars = netBars(forecast.months.map((m) => m.net_position_minor))
 
 	const projection = (label: string, point: ForecastPoint) => (
-		<div className="forecast-point">
-			<div className="muted small">{label}</div>
-			<div className="headline small-headline">{money(point.net_position_minor)}</div>
+		<Box sx={{ flex: '1 1 180px' }}>
+			<Typography variant="body2" color="textSecondary">{label}</Typography>
+			<Typography variant="h5" component="div" sx={{ fontWeight: 700 }}>{money(point.net_position_minor)}</Typography>
 			{forecast.main_account_name && point.main_account_minor !== null && (
-				<div className="muted small">
+				<Typography variant="body2" color="textSecondary">
 					{forecast.main_account_name}
 					:
+					{' '}
 					{money(point.main_account_minor)}
-				</div>
+				</Typography>
 			)}
-		</div>
+		</Box>
 	)
 
 	return (
 		<>
-			<h1>Forecast</h1>
 			{lowConfidence && (
-				<p className="card low-confidence" role="status">
+				<Alert severity="warning" role="status" sx={{ mb: 2 }}>
 					{lowConfidence}
 					{' '}
 					Everyday spending without a Budget is estimated from the history there is.
-				</p>
+				</Alert>
 			)}
 
-			<section className="card forecast-points" aria-label="Projected Net position">
-				{projection('Net position today', forecast.today)}
-				{projection(endOfPeriodLabel, forecast.end_of_period)}
-				{projection(endOfYearLabel, forecast.end_of_year)}
-			</section>
+			<Section label="Projected Net position">
+				<Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1.5 }}>
+					{projection('Net position today', forecast.today)}
+					{projection(endOfPeriodLabel, forecast.end_of_period)}
+					{projection(endOfYearLabel, forecast.end_of_year)}
+				</Stack>
+			</Section>
 
-			<section className="card">
-				<h2>Month by month</h2>
-				<table className="breakdown forecast-months">
-					<caption className="muted small">Projected Net position at the end of each Period</caption>
-					<thead>
-						<tr>
-							<th scope="col">Period</th>
-							<th scope="col">Planned items</th>
-							<th scope="col">Everyday spending</th>
-							<th scope="col">Net position</th>
-						</tr>
-					</thead>
-					<tbody>
+			<Section title="Month by month">
+				<Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+					Projected Net position at the end of each Period
+				</Typography>
+				<Table aria-label="Projected Net position at the end of each Period">
+					<TableHead>
+						<TableRow>
+							<TableCell>Period</TableCell>
+							<TableCell align="right" sx={wideOnly}>Planned items</TableCell>
+							<TableCell align="right" sx={wideOnly}>Everyday spending</TableCell>
+							<TableCell align="right">Net position</TableCell>
+						</TableRow>
+					</TableHead>
+					<TableBody>
 						{forecast.months.map((m, i) => (
-							<tr key={m.period}>
-								<th scope="row">
+							<TableRow key={m.period}>
+								<TableCell component="th" scope="row">
 									{periodLabel(m.period)}
-									<div className="forecast-bar" aria-hidden="true">
-										<span className={bars[i].negative ? 'negative' : ''} style={{ width: `${bars[i].percent}%` }} />
-									</div>
-								</th>
-								<td>{money(m.planned_minor)}</td>
-								<td>{money(-m.everyday_minor)}</td>
-								<td>{money(m.net_position_minor)}</td>
-							</tr>
+									<LinearProgress
+										variant="determinate"
+										value={bars[i].percent}
+										color={bars[i].negative ? 'error' : 'primary'}
+										aria-hidden="true"
+										sx={{ mt: 0.5, height: 8, borderRadius: 1, minWidth: 80 }}
+									/>
+								</TableCell>
+								<TableCell align="right" sx={wideOnly}>{money(m.planned_minor)}</TableCell>
+								<TableCell align="right" sx={wideOnly}>{money(-m.everyday_minor)}</TableCell>
+								<TableCell align="right">{money(m.net_position_minor)}</TableCell>
+							</TableRow>
 						))}
-					</tbody>
-				</table>
-				<p className="muted small">
+					</TableBody>
+				</Table>
+				<Note>
 					Planned items are counted on their due dates, a yearly one in its own month. Transfers are not projected: they
 					move money between Accounts without changing the Net position.
-				</p>
-			</section>
+				</Note>
+			</Section>
 
-			<section className="card">
-				<h2>Everyday spending this Period</h2>
+			<Section title="Everyday spending this Period">
 				{forecast.everyday.length === 0
 					? (
-							<p className="muted small">
+							<Typography variant="body2" color="textSecondary">
 								No everyday spending expected yet. Add Budgets, or import a few Periods of Transactions.
-							</p>
+							</Typography>
 						)
 					: (
-							<table className="breakdown">
-								<thead>
-									<tr>
-										<th scope="col">Category</th>
-										<th scope="col">Per Period</th>
-										<th scope="col">Still expected</th>
-									</tr>
-								</thead>
-								<tbody>
+							<Table aria-label="Everyday spending this Period">
+								<TableHead>
+									<TableRow>
+										<TableCell>Category</TableCell>
+										<TableCell align="right">Per Period</TableCell>
+										<TableCell align="right">Still expected</TableCell>
+									</TableRow>
+								</TableHead>
+								<TableBody>
 									{forecast.everyday.map((e) => (
-										<tr key={e.category_id ?? 'uncategorised'}>
-											<td>
+										<TableRow key={e.category_id ?? 'uncategorised'}>
+											<TableCell>
 												{e.name}
 												{' '}
-												<span className="badge muted-badge">{e.source === 'budget' ? 'Budget' : 'average of last 3 Periods'}</span>
-											</td>
-											<td>{money(-e.per_period_minor)}</td>
-											<td>{money(-e.left_this_period_minor)}</td>
-										</tr>
+												<Chip
+													size="small"
+													variant="outlined"
+													label={e.source === 'budget' ? 'Budget' : 'average of last 3 Periods'}
+													sx={{ ml: 0.5, color: 'text.secondary' }}
+												/>
+											</TableCell>
+											<TableCell align="right">{money(-e.per_period_minor)}</TableCell>
+											<TableCell align="right">{money(-e.left_this_period_minor)}</TableCell>
+										</TableRow>
 									))}
-								</tbody>
-							</table>
+								</TableBody>
+							</Table>
 						)}
-				<p className="muted small">
+				<Note>
 					Categories with a Planned item are left out, so they aren't counted twice. In later Periods the whole amount is
 					expected.
-				</p>
-			</section>
+				</Note>
+			</Section>
 		</>
 	)
 }
