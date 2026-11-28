@@ -1,6 +1,16 @@
 import { useState } from 'react'
+import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { Account, AccountKind, errorMessage, accountsApi } from '@/shared/api'
 import { parseAmount, toAmountInput } from '@/shared/lib/money'
+import { ErrorAlert } from '@/shared/ui'
 import { ACCOUNT_KINDS } from '../lib/accountKinds'
 
 type Props = {
@@ -44,52 +54,63 @@ export default function AccountForm({ currency, account, onDone, onCancel }: Pro
 	}
 
 	return (
-		<form className="card form" onSubmit={submit}>
-			<h2>{account ? 'Edit Account' : 'New Account'}</h2>
-			<label className="field">
-				<span>Name</span>
-				<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Everyday account" autoFocus />
-			</label>
-			<label className="field">
-				<span>Kind</span>
-				<select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)}>
-					{ACCOUNT_KINDS.map((k) => (
-						<option key={k.kind} value={k.kind}>
-							{k.label}
-						</option>
-					))}
-				</select>
-			</label>
-			<div className="row">
-				<label className="field">
-					<span>
-						Opening balance (
-						{currency}
-						)
-					</span>
-					<input value={opening} onChange={(e) => setOpening(e.target.value)} inputMode="decimal" placeholder="0.00" />
-				</label>
-				<label className="field">
-					<span>on</span>
-					<input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
-				</label>
-			</div>
-			{kind === 'credit_card' && (
-				<p className="muted small">Money owed on a credit card is negative: enter a debt of 350 as -350.</p>
-			)}
-			<label className="check">
-				<input type="checkbox" checked={isMain} onChange={(e) => setIsMain(e.target.checked)} />
-				Main Account (the current account shown in the Forecast)
-			</label>
-			{error && <p className="error">{error}</p>}
-			<div className="actions">
-				<button type="submit" className="primary" disabled={busy}>
-					{account ? 'Save' : 'Add Account'}
-				</button>
-				<button type="button" onClick={onCancel}>
-					Cancel
-				</button>
-			</div>
-		</form>
+		<Card variant="outlined" sx={{ mb: 2 }}>
+			<CardContent component="form" onSubmit={submit}>
+				<Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+					{account ? 'Edit Account' : 'New Account'}
+				</Typography>
+				<Stack spacing={2}>
+					<TextField
+						label="Name"
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+						placeholder="e.g. Everyday account"
+						autoFocus
+						fullWidth
+					/>
+					<TextField select label="Kind" value={kind} onChange={(e) => setKind(e.target.value as AccountKind)} fullWidth>
+						{ACCOUNT_KINDS.map((k) => (
+							<MenuItem key={k.kind} value={k.kind}>
+								{k.label}
+							</MenuItem>
+						))}
+					</TextField>
+					<Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+						<TextField
+							label={`Opening balance (${currency})`}
+							value={opening}
+							onChange={(e) => setOpening(e.target.value)}
+							placeholder="0.00"
+							slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+							sx={{ flex: 1 }}
+						/>
+						<TextField
+							label="on"
+							type="date"
+							value={openingDate}
+							onChange={(e) => setOpeningDate(e.target.value)}
+							slotProps={{ inputLabel: { shrink: true } }}
+							sx={{ flex: 1 }}
+						/>
+					</Stack>
+					{kind === 'credit_card' && (
+						<Typography variant="body2" color="textSecondary">
+							Money owed on a credit card is negative: enter a debt of 350 as -350.
+						</Typography>
+					)}
+					<FormControlLabel
+						control={<Checkbox checked={isMain} onChange={(e) => setIsMain(e.target.checked)} />}
+						label="Main Account (the current account shown in the Forecast)"
+					/>
+				</Stack>
+				<ErrorAlert message={error} />
+				<Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+					<Button type="submit" variant="contained" disabled={busy}>
+						{account ? 'Save' : 'Add Account'}
+					</Button>
+					<Button onClick={onCancel}>Cancel</Button>
+				</Stack>
+			</CardContent>
+		</Card>
 	)
 }
