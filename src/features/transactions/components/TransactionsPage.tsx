@@ -1,9 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import IconButton from '@mui/material/IconButton'
+import ListSubheader from '@mui/material/ListSubheader'
+import MenuItem from '@mui/material/MenuItem'
+import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableContainer from '@mui/material/TableContainer'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import TableSortLabel from '@mui/material/TableSortLabel'
+import TextField from '@mui/material/TextField'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
+import AddIcon from '@mui/icons-material/Add'
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import { AccountWithBalance, Category, errorMessage, Transaction, TransactionView, accountsApi, categoriesApi, transactionsApi } from '@/shared/api'
-import { Money } from '@/shared/ui'
+import { ErrorAlert, Money, useConfirm } from '@/shared/ui'
 import { localToday, periodLabel, periodOf, shiftPeriod } from '@/shared/lib/periods'
-import { categoryChoices, FLOW_LABEL, transactionFlow } from '@/features/categories'
-import { CategorySelect } from '@/features/categories'
+import { categoryChoices, CategorySelect, FLOW_LABEL, transactionFlow } from '@/features/categories'
 import {
 	ALL_TRANSACTIONS,
 	CategoryFilter,
@@ -34,6 +56,10 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 	const [kept, setKept] = useState<Set<string>>(new Set())
 	// Category changes being saved, shown in the row until the list reloads.
 	const [saving, setSaving] = useState<Map<string, string | null>>(new Map())
+	const confirm = useConfirm()
+	const theme = useTheme()
+	// Narrow screens and the phone: no Category or Note column; the Category goes under the description.
+	const narrow = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })
 
 	function setFilter(next: TransactionFilter) {
 		remembered = { ...remembered, filter: next }
@@ -82,7 +108,8 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 
 	/** Called from the Edit dialog, which shows the error if it fails. */
 	async function remove(t: Transaction) {
-		if (!window.confirm(`Delete the Transaction "${t.description}"?`)) return
+		const ok = await confirm({ message: `Delete the Transaction "${t.description}"?`, confirmLabel: 'Delete', destructive: true })
+		if (!ok) return
 		await transactionsApi.delete(t.id)
 		setEditing(null)
 		void reload()
@@ -106,54 +133,45 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 		}
 	}
 
-	if (accounts && accounts.length === 0) {
-		return (
-			<>
-				<h1>Transactions</h1>
-				<p className="muted">Add an Account first.</p>
-			</>
-		)
-	}
+	if (accounts && accounts.length === 0) return <Typography color="textSecondary">Add an Account first.</Typography>
 	const account = accounts?.find((a) => a.id === accountId)
+	// Tighter cells on a narrow screen, so date, description and amount fit.
+	const cell = narrow ? { px: 1 } : {}
 
 	return (
-		<>
-			<div className="heading">
-				<h1>Transactions</h1>
-				{accountId && (
-					<button className="primary" onClick={() => setEditing('new')}>
-						Add Transaction
-					</button>
-				)}
-			</div>
-			{error && <p className="error">{error}</p>}
+		<Stack spacing={2}>
 			{accounts && (
-				<div className="row toolbar">
-					<label className="field">
-						<span>Account</span>
-						<select
-							value={accountId ?? ''}
-							onChange={(e) => {
-								setAccountId(e.target.value)
-								setKept(new Set())
-							}}
-						>
-							{accounts.map((a) => (
-								<option key={a.id} value={a.id}>
-									{a.name}
-								</option>
-							))}
-						</select>
-					</label>
+				<Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+					<TextField
+						select
+						label="Account"
+						value={accountId ?? ''}
+						onChange={(e) => {
+							setAccountId(e.target.value)
+							setKept(new Set())
+						}}
+						sx={{ minWidth: 200 }}
+					>
+						{accounts.map((a) => (
+							<MenuItem key={a.id} value={a.id}>
+								{a.name}
+							</MenuItem>
+						))}
+					</TextField>
 					{account && (
-						<p className="net">
-							Balance
-							{' '}
+						<Typography variant="subtitle1" component="p" sx={{ fontWeight: 500 }}>
+							{'Balance '}
 							<Money minor={account.balance_minor} currency={currency} />
-						</p>
+						</Typography>
 					)}
-				</div>
+					{accountId && (
+						<Button variant="contained" startIcon={<AddIcon />} sx={{ ml: 'auto' }} onClick={() => setEditing('new')}>
+							Add Transaction
+						</Button>
+					)}
+				</Stack>
 			)}
+			<ErrorAlert message={error} />
 
 			<Filters filter={activeFilter} categories={categories} onChange={setFilter} />
 
@@ -174,97 +192,103 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 			)}
 
 			{transactions && transactions.length > 0 && shown && isFiltered(activeFilter) && (
-				<p className="muted small">
-					{shown.length}
-					{' '}
-					of
-					{transactions.length}
-					{' '}
-					Transactions · total
-					{' '}
+				<Typography variant="body2" color="textSecondary">
+					{`${shown.length} of ${transactions.length} Transactions · total `}
 					<Money minor={shown.reduce((sum, t) => sum + t.amount_minor, 0)} currency={currency} />
-				</p>
+				</Typography>
 			)}
-			{transactions && transactions.length === 0 && <p className="muted">No Transactions on this Account yet.</p>}
+			{transactions && transactions.length === 0 && <Typography color="textSecondary">No Transactions on this Account yet.</Typography>}
 			{transactions && transactions.length > 0 && shown?.length === 0 && (
-				<p className="muted">
-					No Transactions match these filters.
-					{' '}
-					<button onClick={() => setFilter(ALL_TRANSACTIONS)}>Clear filters</button>
-				</p>
+				<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+					<Typography color="textSecondary">No Transactions match these filters.</Typography>
+					<Button onClick={() => setFilter(ALL_TRANSACTIONS)}>Clear filters</Button>
+				</Stack>
 			)}
 			{shown && shown.length > 0 && (
-				<div className="table-wrap">
-					<table className="transactions">
-						<thead>
-							<tr>
-								<SortHeader label="Date" sortKey="date" sort={sort} onSort={setSort} />
-								<SortHeader label="Description" sortKey="description" sort={sort} onSort={setSort} />
-								<SortHeader label="Category" sortKey="category" sort={sort} onSort={setSort} className="col-category" />
-								<th className="col-note">Note</th>
-								<SortHeader label="Amount" sortKey="amount" sort={sort} onSort={setSort} className="num" />
-							</tr>
-						</thead>
-						<tbody>
+				<TableContainer component={Paper} variant="outlined">
+					<Table>
+						<TableHead>
+							<TableRow>
+								<SortHeader label="Date" sortKey="date" sort={sort} onSort={setSort} sx={cell} />
+								<SortHeader label="Description" sortKey="description" sort={sort} onSort={setSort} sx={cell} />
+								{!narrow && <SortHeader label="Category" sortKey="category" sort={sort} onSort={setSort} />}
+								{!narrow && <TableCell>Note</TableCell>}
+								<SortHeader label="Amount" sortKey="amount" sort={sort} onSort={setSort} align="right" sx={cell} />
+							</TableRow>
+						</TableHead>
+						<TableBody>
 							{shown.map((t) => {
 								const refund = transactionFlow(t.category_kind, t.amount_minor) === 'refund'
+								const refundChip = refund && <Chip component="span" size="small" label={FLOW_LABEL.refund} sx={{ ml: 0.75 }} />
 								const pending = saving.has(t.id)
 								return (
-									<tr
+									<TableRow
 										key={t.id}
+										hover
 										tabIndex={0}
 										aria-label={`Edit ${t.description}`}
 										onClick={() => setEditing(t)}
 										onKeyDown={(e) => {
 											if (e.key === 'Enter' && e.target === e.currentTarget) setEditing(t)
 										}}
+										sx={{
+											'cursor': 'pointer',
+											'&:last-child td': { borderBottom: 0 },
+											'&:focus-visible': { outline: 'none', bgcolor: 'action.hover', boxShadow: `inset 3px 0 0 ${theme.vars?.palette.primary.main}` },
+										}}
 									>
-										<td className="date">{t.date}</td>
-										<td>
-											<span className="name">{t.description}</span>
-											<span className="sub muted small">
-												{t.category_name ?? 'Uncategorised'}
-												{refund && <span className="badge refund">{FLOW_LABEL.refund}</span>}
-											</span>
-										</td>
-										<td className="col-category">
-											{/* The picker edits in place; the rest of the row opens the dialog. */}
-											<span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-												<CategorySelect
-													aria-label={`Category for ${t.description}`}
-													categories={categories}
-													value={pending ? (saving.get(t.id) ?? null) : t.category_id}
-													disabled={pending}
-													onChange={(categoryId) => setCategory(t, categoryId)}
-												/>
-											</span>
-											{refund && <span className="badge refund">{FLOW_LABEL.refund}</span>}
-										</td>
-										<td className="col-note muted small">{t.note}</td>
-										<td className="num">
+										<TableCell sx={{ ...cell, whiteSpace: 'nowrap' }}>{t.date}</TableCell>
+										<TableCell sx={cell}>
+											{t.description}
+											{narrow && (
+												<Typography variant="body2" color="textSecondary">
+													{t.category_name ?? 'Uncategorised'}
+													{refundChip}
+												</Typography>
+											)}
+										</TableCell>
+										{!narrow && (
+											<TableCell>
+												<Stack direction="row" sx={{ alignItems: 'center' }}>
+													{/* The picker edits in place; the rest of the row opens the dialog. */}
+													<Box sx={{ width: 240 }} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+														<CategorySelect
+															aria-label={`Category for ${t.description}`}
+															categories={categories}
+															value={pending ? (saving.get(t.id) ?? null) : t.category_id}
+															disabled={pending}
+															onChange={(categoryId) => setCategory(t, categoryId)}
+														/>
+													</Box>
+													{refundChip}
+												</Stack>
+											</TableCell>
+										)}
+										{!narrow && (
+											<TableCell>
+												<Typography variant="body2" color="textSecondary">{t.note}</Typography>
+											</TableCell>
+										)}
+										<TableCell align="right" sx={cell}>
 											<Money minor={t.amount_minor} currency={currency} />
-										</td>
-									</tr>
+										</TableCell>
+									</TableRow>
 								)
 							})}
-						</tbody>
-					</table>
-				</div>
+						</TableBody>
+					</Table>
+				</TableContainer>
 			)}
 			{account && (
-				<p className="muted small">
-					The balance is the Opening balance on
-					{' '}
-					{account.opening_date}
-					{' '}
-					plus every Transaction after that day.
-				</p>
+				<Typography variant="body2" color="textSecondary">
+					{`The balance is the Opening balance on ${account.opening_date} plus every Transaction after that day.`}
+				</Typography>
 			)}
-		</>
+		</Stack>
 	)
 }
 
-/** The Category filter <select> value for Uncategorised. */
+/** The Category filter's value for Uncategorised. */
 const UNCATEGORISED_VALUE = 'uncategorised'
 
 function Filters({
@@ -284,50 +308,52 @@ function Filters({
 		onChange({ ...filter, period: filter.period === null ? periodOf(localToday()) : shiftPeriod(filter.period, delta) })
 
 	return (
-		<div className="row toolbar filters">
-			<label className="field">
-				<span>Search</span>
-				<input
-					type="search"
-					value={filter.text}
-					placeholder="Description or note"
-					onChange={(e) => onChange({ ...filter, text: e.target.value })}
-				/>
-			</label>
-			<label className="field">
-				<span>Category</span>
-				<select value={categoryValue} onChange={(e) => onChange({ ...filter, category: toCategory(e.target.value) })}>
-					<option value="">All Categories</option>
-					<option value={UNCATEGORISED_VALUE}>Uncategorised</option>
-					{categoryChoices(categories).map((group) => (
-						<optgroup key={group.kind} label={group.label}>
-							{group.options.map((o) => (
-								<option key={o.id} value={o.id}>
-									{o.label}
-								</option>
-							))}
-						</optgroup>
-					))}
-				</select>
-			</label>
-			<div className="field">
-				<span>Period</span>
-				<div className="period-step">
-					<button aria-label="Previous Period" onClick={() => stepPeriod(-1)}>
-						‹
-					</button>
-					<span className="period-label">{filter.period === null ? 'All Periods' : periodLabel(filter.period)}</span>
-					<button aria-label="Next Period" onClick={() => stepPeriod(1)}>
-						›
-					</button>
-					{filter.period !== null && (
-						<button className="link" onClick={() => onChange({ ...filter, period: null })}>
-							All
-						</button>
-					)}
-				</div>
-			</div>
-		</div>
+		<Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+			<TextField
+				type="search"
+				label="Search"
+				value={filter.text}
+				placeholder="Description or note"
+				onChange={(e) => onChange({ ...filter, text: e.target.value })}
+				sx={{ flex: '1 1 150px' }}
+			/>
+			<TextField
+				select
+				label="Category"
+				value={categoryValue}
+				onChange={(e) => onChange({ ...filter, category: toCategory(e.target.value) })}
+				slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+				sx={{ flex: '1 1 150px' }}
+			>
+				<MenuItem value="">All Categories</MenuItem>
+				<MenuItem value={UNCATEGORISED_VALUE}>Uncategorised</MenuItem>
+				{/* Select needs its options as direct children, so the groups are flattened into subheaders and items. */}
+				{categoryChoices(categories).flatMap((group) => [
+					<ListSubheader key={`kind-${group.kind}`}>{group.label}</ListSubheader>,
+					...group.options.map((o) => (
+						<MenuItem key={o.id} value={o.id}>
+							{o.label}
+						</MenuItem>
+					)),
+				])}
+			</TextField>
+			<Stack direction="row" role="group" aria-label="Period" sx={{ alignItems: 'center' }}>
+				<Tooltip title="Previous Period">
+					<IconButton aria-label="Previous Period" onClick={() => stepPeriod(-1)}>
+						<ChevronLeftIcon />
+					</IconButton>
+				</Tooltip>
+				<Typography sx={{ minWidth: 110, textAlign: 'center' }}>
+					{filter.period === null ? 'All Periods' : periodLabel(filter.period)}
+				</Typography>
+				<Tooltip title="Next Period">
+					<IconButton aria-label="Next Period" onClick={() => stepPeriod(1)}>
+						<ChevronRightIcon />
+					</IconButton>
+				</Tooltip>
+				{filter.period !== null && <Button onClick={() => onChange({ ...filter, period: null })}>All</Button>}
+			</Stack>
+		</Stack>
 	)
 }
 
@@ -336,26 +362,28 @@ function SortHeader({
 	sortKey,
 	sort,
 	onSort,
-	className,
+	align,
+	sx,
 }: {
 	label: string
 	sortKey: SortKey
 	sort: TransactionSort
 	onSort: (sort: TransactionSort) => void
-	className?: string
+	align?: 'right'
+	sx?: { px?: number }
 }) {
 	const active = sort.key === sortKey
 	// A new column starts with the order you most likely want: newest, A–Z, biggest spend first.
 	const first = sortKey === 'date' ? 'desc' : 'asc'
 	return (
-		<th className={className} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-			<button
-				className="sort"
+		<TableCell align={align} sortDirection={active ? sort.dir : false} sx={{ whiteSpace: 'nowrap', ...sx }}>
+			<TableSortLabel
+				active={active}
+				direction={active ? sort.dir : first}
 				onClick={() => onSort({ key: sortKey, dir: active ? (sort.dir === 'asc' ? 'desc' : 'asc') : first })}
 			>
 				{label}
-				{active && <span aria-hidden="true">{sort.dir === 'asc' ? ' ▲' : ' ▼'}</span>}
-			</button>
-		</th>
+			</TableSortLabel>
+		</TableCell>
 	)
 }

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import Box from '@mui/material/Box'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import Paper from '@mui/material/Paper'
+import Typography from '@mui/material/Typography'
 import { Category, errorMessage, TransactionView, categoriesApi, transactionsApi } from '@/shared/api'
+import { ErrorAlert } from '@/shared/ui'
 import { CategorySelect } from '@/features/categories'
 import TransactionSummary from './TransactionSummary'
 
@@ -34,28 +40,32 @@ export default function UncategorisedPage({ currency }: { currency: string }) {
 
 	return (
 		<>
-			<h1>Uncategorised</h1>
-			<p className="muted small">
+			<Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
 				These Transactions have no Category yet. They still count towards your spending. A Category you choose here
 				is never changed by a Rule.
-			</p>
-			{error && <p className="error">{error}</p>}
-			{transactions && transactions.length === 0 && <p className="muted">Every Transaction has a Category.</p>}
+			</Typography>
+			<ErrorAlert message={error} />
+			{transactions && transactions.length === 0 && <Typography color="textSecondary">Every Transaction has a Category.</Typography>}
 			{transactions && transactions.length > 0 && (
-				<ul className="list">
-					{transactions.map((t) => (
-						<li key={t.id} className="row-item">
-							<TransactionSummary t={t} currency={currency} showAccount />
-							<CategorySelect
-								aria-label={`Category for ${t.description}`}
-								categories={categories}
-								value={null}
-								disabled={busy === t.id}
-								onChange={(categoryId) => assign(t.id, categoryId)}
-							/>
-						</li>
-					))}
-				</ul>
+				<Paper variant="outlined">
+					<List disablePadding>
+						{transactions.map((t, i) => (
+							<ListItem key={t.id} divider={i < transactions.length - 1} sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 1 }}>
+								<TransactionSummary t={t} currency={currency} showAccount />
+								{/* On a narrow screen the picker wraps onto its own line under the Transaction. */}
+								<Box sx={{ flex: '1 0 200px', maxWidth: { sm: 260 } }}>
+									<CategorySelect
+										aria-label={`Category for ${t.description}`}
+										categories={categories}
+										value={null}
+										disabled={busy === t.id}
+										onChange={(categoryId) => assign(t.id, categoryId)}
+									/>
+								</Box>
+							</ListItem>
+						))}
+					</List>
+				</Paper>
 			)}
 		</>
 	)

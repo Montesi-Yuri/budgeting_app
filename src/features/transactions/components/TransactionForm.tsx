@@ -1,6 +1,16 @@
 import { useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { AccountWithBalance, Category, errorMessage, Transaction, transactionsApi } from '@/shared/api'
 import { parseAmount, toAmountInput } from '@/shared/lib/money'
+import { ErrorAlert } from '@/shared/ui'
 import { CategorySelect } from '@/features/categories'
 
 type Props = {
@@ -15,11 +25,13 @@ type Props = {
 	onCancel: () => void
 	/** Shown as a Delete button when editing; a rejection is shown in the form. */
 	onDelete?: () => Promise<void>
+	/** The id of the title, which labels the dialog. */
+	titleId?: string
 }
 
 const today = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD in local time
 
-export default function TransactionForm({ currency, accounts, categories, accountId, transaction, onDone, onCancel, onDelete }: Props) {
+export default function TransactionForm({ currency, accounts, categories, accountId, transaction, onDone, onCancel, onDelete, titleId }: Props) {
 	const [account, setAccount] = useState(transaction?.account_id ?? accountId)
 	const [date, setDate] = useState(transaction?.date ?? today())
 	const [amount, setAmount] = useState(transaction ? toAmountInput(transaction.amount_minor, currency) : '')
@@ -75,65 +87,65 @@ export default function TransactionForm({ currency, accounts, categories, accoun
 	}
 
 	return (
-		<form className="card form" onSubmit={submit}>
-			<h2>{transaction ? 'Edit Transaction' : 'New Manual Transaction'}</h2>
-			<label className="field">
-				<span>Account</span>
-				<select value={account} onChange={(e) => setAccount(e.target.value)}>
-					{accounts.map((a) => (
-						<option key={a.id} value={a.id}>
-							{a.name}
-						</option>
-					))}
-				</select>
-			</label>
-			<div className="row">
-				<label className="field">
-					<span>Date</span>
-					<input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-				</label>
-				<label className="field">
-					<span>
-						Amount (
-						{currency}
-						)
-					</span>
-					<input
-						value={amount}
-						onChange={(e) => setAmount(e.target.value)}
-						inputMode="decimal"
-						placeholder="-12.50"
-						autoFocus={!transaction}
+		<Box component="form" onSubmit={submit} sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
+			<DialogTitle id={titleId}>{transaction ? 'Edit Transaction' : 'New Manual Transaction'}</DialogTitle>
+			<DialogContent>
+				{/* Top padding keeps the first field's label clear of the title. */}
+				<Stack spacing={2} sx={{ pt: 1 }}>
+					<TextField select label="Account" value={account} onChange={(e) => setAccount(e.target.value)} fullWidth>
+						{accounts.map((a) => (
+							<MenuItem key={a.id} value={a.id}>
+								{a.name}
+							</MenuItem>
+						))}
+					</TextField>
+					<Stack spacing={1}>
+						<Stack direction="row" spacing={2}>
+							<TextField
+								type="date"
+								label="Date"
+								value={date}
+								onChange={(e) => setDate(e.target.value)}
+								slotProps={{ inputLabel: { shrink: true } }}
+								sx={{ flex: 1 }}
+							/>
+							<TextField
+								label={`Amount (${currency})`}
+								value={amount}
+								onChange={(e) => setAmount(e.target.value)}
+								placeholder="-12.50"
+								autoFocus={!transaction}
+								slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+								sx={{ flex: 1 }}
+							/>
+						</Stack>
+						<Typography variant="body2" color="textSecondary">
+							Money out is negative (-12.50), money in is positive.
+						</Typography>
+					</Stack>
+					<TextField
+						label="Description"
+						value={description}
+						onChange={(e) => setDescription(e.target.value)}
+						placeholder="e.g. Bakery"
+						fullWidth
 					/>
-				</label>
-			</div>
-			<p className="muted small">Money out is negative (-12.50), money in is positive.</p>
-			<label className="field">
-				<span>Description</span>
-				<input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Bakery" />
-			</label>
-			<label className="field">
-				<span>Category</span>
-				<CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
-			</label>
-			<label className="field">
-				<span>Note (optional)</span>
-				<input value={note} onChange={(e) => setNote(e.target.value)} />
-			</label>
-			{error && <p className="error">{error}</p>}
-			<div className="actions">
+					<CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
+					<TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} fullWidth />
+					<ErrorAlert message={error} />
+				</Stack>
+			</DialogContent>
+			<DialogActions sx={{ px: 3, pb: 2 }}>
 				{onDelete && (
-					<button type="button" className="danger delete" onClick={() => remove(onDelete)} disabled={busy}>
+					<Button color="error" onClick={() => remove(onDelete)} disabled={busy} sx={{ mr: 'auto' }}>
 						Delete
-					</button>
+					</Button>
 				)}
-				<button type="submit" className="primary" disabled={busy}>
+				<Button onClick={onCancel}>Cancel</Button>
+				<Button type="submit" variant="contained" disabled={busy}>
 					{transaction ? 'Save' : 'Add Transaction'}
-				</button>
-				<button type="button" onClick={onCancel}>
-					Cancel
-				</button>
-			</div>
-		</form>
+				</Button>
+			</DialogActions>
+		</Box>
 	)
 }
