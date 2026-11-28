@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { errorMessage, Fulfilment, fulfilmentApi, Occurrence, plannedApi, ReviewList, TransactionView } from '@/shared/api'
 import { formatMinor } from '@/shared/lib/money'
 import { localToday, periodOf } from '@/shared/lib/periods'
-import { Money } from '@/shared/ui'
+import { ErrorAlert, Money } from '@/shared/ui'
 import { fulfilmentCandidates, linkableOccurrences } from '../lib/fulfilment'
 import { sideText } from '../lib/review'
+import { Hint, Line, ReviewRow, ReviewSection, Rows } from './ReviewSection'
 
 type Props = {
 	currency: string
@@ -37,38 +44,40 @@ export default function PlannedReview({ currency, review, transactions, run }: P
 
 	return (
 		<>
-			{error && <p className="error">{error}</p>}
-			<section className="card">
-				<h2>Planned items that arrived</h2>
-				<p className="muted small">
-					The actual amount replaces the planned one. Until you decide, a Suggestion counts as fulfilled.
-				</p>
-				{review && suggestions.length === 0 && <p className="muted small">Nothing to review.</p>}
-				<ul className="list">
+			<ErrorAlert message={error} />
+			<ReviewSection
+				title="Planned items that arrived"
+				hint="The actual amount replaces the planned one. Until you decide, a Suggestion counts as fulfilled."
+			>
+				{review && suggestions.length === 0 && <Hint>Nothing to review.</Hint>}
+				<Rows>
 					{suggestions.map((f) => (
-						<li key={f.id} className="row-item">
+						<ReviewRow
+							key={f.id}
+							actions={(
+								<>
+									<Button variant="contained" onClick={() => run(() => fulfilmentApi.confirm(f.id))}>Confirm</Button>
+									<Button variant="outlined" onClick={() => run(() => fulfilmentApi.unlink(f.id))}>Reject</Button>
+								</>
+							)}
+						>
 							<FulfilmentText fulfilment={f} currency={currency} />
-							<span className="actions">
-								<button className="primary" onClick={() => run(() => fulfilmentApi.confirm(f.id))}>
-									Confirm
-								</button>
-								<button onClick={() => run(() => fulfilmentApi.unlink(f.id))}>Reject</button>
-							</span>
-						</li>
+						</ReviewRow>
 					))}
-				</ul>
-			</section>
+				</Rows>
+			</ReviewSection>
 
 			{overdue.length > 0 && (
-				<section className="card">
-					<h2>Still expected: skipped or arrives later?</h2>
-					<p className="muted small">Their Period has ended and nothing has arrived for them yet.</p>
-					<ul className="list">
+				<ReviewSection
+					title="Still expected: skipped or arrives later?"
+					hint="Their Period has ended and nothing has arrived for them yet."
+				>
+					<Rows>
 						{overdue.map((o) => (
 							<StillExpected key={o.id} occurrence={o} currency={currency} run={run} />
 						))}
-					</ul>
-				</section>
+					</Rows>
+				</ReviewSection>
 			)}
 
 			<LinkForm
@@ -80,20 +89,25 @@ export default function PlannedReview({ currency, review, transactions, run }: P
 			/>
 
 			{fulfilments.length > 0 && (
-				<section className="card">
-					<h2>Fulfilled Planned items</h2>
-					<ul className="list">
+				<ReviewSection title="Fulfilled Planned items">
+					<Rows>
 						{fulfilments.map((f) => (
-							<li key={f.id} className="row-item">
+							<ReviewRow
+								key={f.id}
+								actions={(
+									<>
+										<Typography variant="body2" color="textSecondary">
+											{f.status === 'suggested' ? 'to review' : 'confirmed'}
+										</Typography>
+										<Button variant="outlined" onClick={() => run(() => fulfilmentApi.unlink(f.id))}>Unlink</Button>
+									</>
+								)}
+							>
 								<FulfilmentText fulfilment={f} currency={currency} />
-								<span className="muted small">{f.status === 'suggested' ? 'to review' : 'confirmed'}</span>
-								<span className="actions">
-									<button onClick={() => run(() => fulfilmentApi.unlink(f.id))}>Unlink</button>
-								</span>
-							</li>
+							</ReviewRow>
 						))}
-					</ul>
-				</section>
+					</Rows>
+				</ReviewSection>
 			)}
 		</>
 	)
@@ -101,23 +115,15 @@ export default function PlannedReview({ currency, review, transactions, run }: P
 
 function FulfilmentText({ fulfilment, currency }: { fulfilment: Fulfilment, currency: string }) {
 	return (
-		<span className="grow">
-			<span className="name">
-				{fulfilment.description}
-				, due
-				{fulfilment.due_date}
-				: planned
-				{' '}
-				{formatMinor(fulfilment.planned_amount_minor, currency)}
-			</span>
-			<br />
-			<span className="name">
-				Arrived:
-				{sideText(fulfilment.transaction)}
-			</span>
-			{' '}
+		<Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+			<Box sx={{ flex: 1, minWidth: 0 }}>
+				<Line>
+					{`${fulfilment.description}, due ${fulfilment.due_date}: planned ${formatMinor(fulfilment.planned_amount_minor, currency)}`}
+				</Line>
+				<Line>{`Arrived: ${sideText(fulfilment.transaction)}`}</Line>
+			</Box>
 			<Money minor={fulfilment.transaction.amount_minor} currency={currency} />
-		</span>
+		</Stack>
 	)
 }
 
@@ -125,31 +131,40 @@ function StillExpected({ occurrence, currency, run }: { occurrence: Occurrence, 
 	const [newDate, setNewDate] = useState(localToday())
 	const moved = occurrence.due_date !== occurrence.scheduled_date
 	return (
-		<li className="row-item">
-			<span className="grow">
-				<span className="name">
-					{occurrence.description}
-					, expected
-					{occurrence.due_date}
-					{moved && ` (moved from ${occurrence.scheduled_date})`}
-				</span>
-				{' '}
+		<ReviewRow
+			actions={(
+				<>
+					<Button variant="outlined" onClick={() => run(() => fulfilmentApi.skip(occurrence.planned_item_id, occurrence.scheduled_date))}>
+						Skipped
+					</Button>
+					<TextField
+						type="date"
+						label="New expected date"
+						value={newDate}
+						onChange={(e) => setNewDate(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+					/>
+					<Button
+						variant="outlined"
+						disabled={!newDate}
+						onClick={() =>
+							run(() => fulfilmentApi.arrivesLater(occurrence.planned_item_id, occurrence.scheduled_date, newDate))}
+					>
+						Arrives later
+					</Button>
+				</>
+			)}
+		>
+			<Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+				<Box sx={{ flex: 1, minWidth: 0 }}>
+					<Line>
+						{`${occurrence.description}, expected ${occurrence.due_date}`}
+						{moved && ` (moved from ${occurrence.scheduled_date})`}
+					</Line>
+				</Box>
 				<Money minor={occurrence.amount_minor} currency={currency} />
-			</span>
-			<span className="actions">
-				<button onClick={() => run(() => fulfilmentApi.skip(occurrence.planned_item_id, occurrence.scheduled_date))}>
-					Skipped
-				</button>
-				<input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} aria-label="New expected date" />
-				<button
-					disabled={!newDate}
-					onClick={() =>
-						run(() => fulfilmentApi.arrivesLater(occurrence.planned_item_id, occurrence.scheduled_date, newDate))}
-				>
-					Arrives later
-				</button>
-			</span>
-		</li>
+			</Stack>
+		</ReviewRow>
 	)
 }
 
@@ -176,50 +191,42 @@ function LinkForm({ currency, occurrences, transactions, fulfilments, onLink }: 
 	}
 
 	return (
-		<form className="card form" onSubmit={submit}>
-			<h2>Link to a Planned item by hand</h2>
-			<label className="field">
-				<span>Expected occurrence</span>
-				<select
-					value={occurrenceId}
+		<ReviewSection title="Link to a Planned item by hand" onSubmit={submit}>
+			<Stack spacing={2} sx={{ alignItems: 'flex-start', pt: 1 }}>
+				<TextField
+					select
+					fullWidth
+					label="Expected occurrence"
+					value={chosen ? occurrenceId : ''}
 					onChange={(e) => {
 						setOccurrenceId(e.target.value)
 						setTxnId('')
 					}}
 				>
-					<option value="">Choose an occurrence</option>
+					{occurrences.length === 0 && <MenuItem value="" disabled>No occurrences expected</MenuItem>}
 					{occurrences.map((o) => (
-						<option key={o.id} value={o.id}>
-							{o.description}
-							{' '}
-							·
-							{o.due_date}
-							{' '}
-							·
-							{formatMinor(o.amount_minor, currency)}
-						</option>
+						<MenuItem key={o.id} value={o.id}>
+							{`${o.description} · ${o.due_date} · ${formatMinor(o.amount_minor, currency)}`}
+						</MenuItem>
 					))}
-				</select>
-			</label>
-			<label className="field">
-				<span>The Transaction that fulfils it (same Account and direction)</span>
-				<select value={txnId} onChange={(e) => setTxnId(e.target.value)} disabled={!chosen}>
-					<option value="">Choose a Transaction</option>
+				</TextField>
+				<TextField
+					select
+					fullWidth
+					label="The Transaction that fulfils it (same Account and direction)"
+					value={txnId}
+					onChange={(e) => setTxnId(e.target.value)}
+					disabled={!chosen}
+				>
+					{candidates.length === 0 && <MenuItem value="" disabled>No matching Transactions</MenuItem>}
 					{candidates.map((t) => (
-						<option key={t.id} value={t.id}>
-							{sideText(t)}
-							{' '}
-							·
-							{formatMinor(t.amount_minor, currency)}
-						</option>
+						<MenuItem key={t.id} value={t.id}>
+							{`${sideText(t)} · ${formatMinor(t.amount_minor, currency)}`}
+						</MenuItem>
 					))}
-				</select>
-			</label>
-			<div className="actions">
-				<button type="submit" className="primary" disabled={!chosen || !txnId}>
-					Link
-				</button>
-			</div>
-		</form>
+				</TextField>
+				<Button type="submit" variant="contained" disabled={!chosen || !txnId}>Link</Button>
+			</Stack>
+		</ReviewSection>
 	)
 }

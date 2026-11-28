@@ -1,10 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import MenuItem from '@mui/material/MenuItem'
+import Stack from '@mui/material/Stack'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import { errorMessage, ManualMatchView, ReviewList, TransactionView, TransferView, accountsApi, manualMatchesApi, reviewApi, transactionsApi, transfersApi } from '@/shared/api'
 import { formatMinor } from '@/shared/lib/money'
 import { localToday } from '@/shared/lib/periods'
-import { Money } from '@/shared/ui'
+import { ErrorAlert, Money } from '@/shared/ui'
 import { linkCandidates, matchRows, sideText } from '../lib/review'
 import PlannedReview from './PlannedReview'
+import { Hint, Line, ReviewRow, ReviewSection, Rows } from './ReviewSection'
 
 const ORIGIN_LABEL: Record<TransferView['origin'], string> = {
 	rule: 'by a Rule',
@@ -60,95 +72,96 @@ export default function ReviewPage({ currency, onChanged }: { currency: string, 
 
 	return (
 		<>
-			<h1>To review</h1>
-			<p className="muted">
+			<Typography color="textSecondary" sx={{ mb: 2 }}>
 				Suggestions are links the app proposes. Until you decide, they count as confirmed. A rejected pair is never
 				suggested again.
-			</p>
-			{error && <p className="error">{error}</p>}
+			</Typography>
+			<ErrorAlert message={error} />
 
-			<section className="card">
-				<h2>Suggested Transfers</h2>
-				{review && suggestions.length === 0 && <p className="muted small">Nothing to review.</p>}
-				<ul className="list">
+			<ReviewSection title="Suggested Transfers">
+				{review && suggestions.length === 0 && <Hint>Nothing to review.</Hint>}
+				<Rows>
 					{suggestions.map(({ transfer }) => (
-						<li key={transfer.id} className="row-item">
+						<ReviewRow
+							key={transfer.id}
+							actions={(
+								<>
+									<Button variant="contained" onClick={() => run(() => transfersApi.confirm(transfer.id))}>Confirm</Button>
+									<Button variant="outlined" onClick={() => run(() => transfersApi.reject(transfer.id))}>Reject</Button>
+								</>
+							)}
+						>
 							<TransferSides transfer={transfer} currency={currency} />
-							<span className="actions">
-								<button className="primary" onClick={() => run(() => transfersApi.confirm(transfer.id))}>
-									Confirm
-								</button>
-								<button onClick={() => run(() => transfersApi.reject(transfer.id))}>Reject</button>
-							</span>
-						</li>
+						</ReviewRow>
 					))}
-				</ul>
-			</section>
+				</Rows>
+			</ReviewSection>
 
 			{matches.length > 0 && (
-				<section className="card">
-					<h2>Entered by hand, then imported</h2>
-					<p className="muted small">
-						These imported Transactions look like ones you entered by hand. Until you decide, only the imported one
-						counts. Confirm merges them: the imported date and amount win, and your Category and note are kept.
-					</p>
-					<ul className="list">
+				<ReviewSection
+					title="Entered by hand, then imported"
+					hint="These imported Transactions look like ones you entered by hand. Until you decide, only the imported one counts. Confirm merges them: the imported date and amount win, and your Category and note are kept."
+				>
+					<Rows>
 						{matches.map((m) => (
-							<li key={m.id} className="row-item">
+							<ReviewRow
+								key={m.id}
+								actions={(
+									<>
+										<Button variant="contained" onClick={() => run(() => manualMatchesApi.confirm(m.id))}>Merge</Button>
+										<Button variant="outlined" onClick={() => run(() => manualMatchesApi.reject(m.id))}>Keep both</Button>
+									</>
+								)}
+							>
 								<MatchComparison match={m} currency={currency} />
-								<span className="actions">
-									<button className="primary" onClick={() => run(() => manualMatchesApi.confirm(m.id))}>
-										Merge
-									</button>
-									<button onClick={() => run(() => manualMatchesApi.reject(m.id))}>Keep both</button>
-								</span>
-							</li>
+							</ReviewRow>
 						))}
-					</ul>
-				</section>
+					</Rows>
+				</ReviewSection>
 			)}
 
 			{missing.length > 0 && (
-				<section className="card">
-					<h2>Other side not imported yet</h2>
-					<p className="muted small">
-						These Transfers have only one side, and their Period has ended. They still count as Transfers. Import the
-						other Account to complete them.
-					</p>
-					<ul className="list">
+				<ReviewSection
+					title="Other side not imported yet"
+					hint="These Transfers have only one side, and their Period has ended. They still count as Transfers. Import the other Account to complete them."
+				>
+					<Rows>
 						{missing.map(({ transfer }) => (
-							<li key={transfer.id} className="row-item">
+							<ReviewRow
+								key={transfer.id}
+								actions={<Button variant="outlined" onClick={() => run(() => transfersApi.reject(transfer.id))}>Unlink</Button>}
+							>
 								<TransferSides transfer={transfer} currency={currency} />
-								<span className="actions">
-									<button onClick={() => run(() => transfersApi.reject(transfer.id))}>Unlink</button>
-								</span>
-							</li>
+							</ReviewRow>
 						))}
-					</ul>
-				</section>
+					</Rows>
+				</ReviewSection>
 			)}
 
 			<PlannedReview currency={currency} review={review} transactions={transactions} run={run} />
 
 			<LinkForm currency={currency} transactions={transactions} transfers={transfers} onLink={(a, b) => run(() => transfersApi.link(a, b))} />
 
-			<section className="card">
-				<h2>Transfers</h2>
-				{transfers.length === 0 && <p className="muted small">No Transfers yet.</p>}
-				<ul className="list">
+			<ReviewSection title="Transfers">
+				{transfers.length === 0 && <Hint>No Transfers yet.</Hint>}
+				<Rows>
 					{transfers.map((t) => (
-						<li key={t.id} className="row-item">
+						<ReviewRow
+							key={t.id}
+							actions={(
+								<>
+									<Typography variant="body2" color="textSecondary">
+										{t.status === 'suggested' ? 'to review' : ORIGIN_LABEL[t.origin]}
+									</Typography>
+									<Button variant="outlined" onClick={() => run(() => transfersApi.reject(t.id))}>Unlink</Button>
+								</>
+							)}
+						>
 							<TransferSides transfer={t} currency={currency} />
-							<span className="muted small">
-								{t.status === 'suggested' ? 'to review' : ORIGIN_LABEL[t.origin]}
-							</span>
-							<span className="actions">
-								<button onClick={() => run(() => transfersApi.reject(t.id))}>Unlink</button>
-							</span>
-						</li>
+						</ReviewRow>
 					))}
-				</ul>
-			</section>
+				</Rows>
+			</ReviewSection>
 		</>
 	)
 }
@@ -156,46 +169,42 @@ export default function ReviewPage({ currency, onChanged }: { currency: string, 
 function MatchComparison({ match, currency }: { match: ManualMatchView, currency: string }) {
 	const rows = matchRows(match.manual_txn, match.imported_txn, (minor) => formatMinor(minor, currency))
 	return (
-		<table className="grow compare">
-			<caption className="name">{match.imported_txn.account_name}</caption>
-			<thead>
-				<tr>
-					<th />
-					<th>Entered by hand</th>
-					<th>Imported</th>
-					<th>After merging</th>
-				</tr>
-			</thead>
-			<tbody>
-				{rows.map((r) => (
-					<tr key={r.label}>
-						<th scope="row">{r.label}</th>
-						<td>{r.manual}</td>
-						<td>{r.imported}</td>
-						<td>{r.merged}</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
+		<Box sx={{ overflowX: 'auto' }}>
+			<Typography variant="subtitle2" component="div">{match.imported_txn.account_name}</Typography>
+			<Table aria-label={`${match.imported_txn.account_name}: entered by hand and imported`}>
+				<TableHead>
+					<TableRow>
+						<TableCell />
+						<TableCell>Entered by hand</TableCell>
+						<TableCell>Imported</TableCell>
+						<TableCell>After merging</TableCell>
+					</TableRow>
+				</TableHead>
+				<TableBody>
+					{rows.map((r) => (
+						<TableRow key={r.label} sx={{ '&:last-child td, &:last-child th': { borderBottom: 0 } }}>
+							<TableCell component="th" scope="row" sx={{ fontWeight: 'medium' }}>{r.label}</TableCell>
+							<TableCell>{r.manual}</TableCell>
+							<TableCell>{r.imported}</TableCell>
+							<TableCell>{r.merged}</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</Box>
 	)
 }
 
 function TransferSides({ transfer, currency }: { transfer: TransferView, currency: string }) {
 	const amount = transfer.out_txn ? -transfer.out_txn.amount_minor : (transfer.in_txn?.amount_minor ?? 0)
 	return (
-		<span className="grow">
-			<span className="name">
-				From:
-				{sideText(transfer.out_txn)}
-			</span>
-			<br />
-			<span className="name">
-				To:
-				{sideText(transfer.in_txn)}
-			</span>
-			{' '}
+		<Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+			<Box sx={{ flex: 1, minWidth: 0 }}>
+				<Line>{`From: ${sideText(transfer.out_txn)}`}</Line>
+				<Line>{`To: ${sideText(transfer.in_txn)}`}</Line>
+			</Box>
 			<Money minor={amount} currency={currency} />
-		</span>
+		</Stack>
 	)
 }
 
@@ -229,41 +238,34 @@ function LinkForm({ currency, transactions, transfers, onLink }: LinkProps) {
 	}
 
 	return (
-		<form className="card form" onSubmit={submit}>
-			<h2>Link a Transfer by hand</h2>
-			<label className="field">
-				<span>Transaction</span>
-				<select
-					value={firstId}
+		<ReviewSection title="Link a Transfer by hand" onSubmit={submit}>
+			<Stack spacing={2} sx={{ alignItems: 'flex-start', pt: 1 }}>
+				<TextField
+					select
+					fullWidth
+					label="Transaction"
+					value={first ? firstId : ''}
 					onChange={(e) => {
 						setFirstId(e.target.value)
 						setSecondId('')
 					}}
 				>
-					<option value="">Choose a Transaction</option>
-					{linkable.map((t) => (
-						<option key={t.id} value={t.id}>
-							{label(t)}
-						</option>
-					))}
-				</select>
-			</label>
-			<label className="field">
-				<span>Its other side (another Account, the opposite direction)</span>
-				<select value={secondId} onChange={(e) => setSecondId(e.target.value)} disabled={!first}>
-					<option value="">Choose the other side</option>
-					{candidates.map((t) => (
-						<option key={t.id} value={t.id}>
-							{label(t)}
-						</option>
-					))}
-				</select>
-			</label>
-			<div className="actions">
-				<button type="submit" className="primary" disabled={!firstId || !secondId}>
-					Link as Transfer
-				</button>
-			</div>
-		</form>
+					{linkable.length === 0 && <MenuItem value="" disabled>No Transactions</MenuItem>}
+					{linkable.map((t) => <MenuItem key={t.id} value={t.id}>{label(t)}</MenuItem>)}
+				</TextField>
+				<TextField
+					select
+					fullWidth
+					label="Its other side (another Account, the opposite direction)"
+					value={secondId}
+					onChange={(e) => setSecondId(e.target.value)}
+					disabled={!first}
+				>
+					{candidates.length === 0 && <MenuItem value="" disabled>No matching Transactions</MenuItem>}
+					{candidates.map((t) => <MenuItem key={t.id} value={t.id}>{label(t)}</MenuItem>)}
+				</TextField>
+				<Button type="submit" variant="contained" disabled={!firstId || !secondId}>Link as Transfer</Button>
+			</Stack>
+		</ReviewSection>
 	)
 }
