@@ -51,6 +51,13 @@
 //! balances, so they move money between Accounts without changing the Net
 //! position. They are left out of the history by [`totals::for_dates`].
 //!
+//! Each Period's change is also split into Income and Expenses
+//! ([`ForecastMonth::income_minor`], [`ForecastMonth::expenses_minor`]): a
+//! Planned item's occurrences by its Category's kind, not by sign (so a
+//! positive one in an expense Category is a Refund that reduces Expenses),
+//! and everyday spending as Expenses. With no Transfers projected, the two
+//! add up to the Period's change in the Net position, its Expected saved.
+//!
 //! The Scenario (CONTEXT.md): the enabled What-if items
 //! ([`crate::what_if`]) are passed in with each request and never stored.
 //! When there are any, the Forecast also carries the same projection with
@@ -63,7 +70,8 @@
 //! its Set-asides for the Period, the same terms Spendable takes from
 //! Planned items ([`crate::spendable`]); for the current Period it is added
 //! to today's Spendable. Future Periods get only the change, not a projected
-//! Spendable.
+//! Spendable. In the Scenario's Income and Expenses, What-if items count by
+//! their sign, since they have no Category.
 //!
 //! [`for_today`] only loads the data and checks the input; all the
 //! arithmetic, with and without the Scenario, is in one pure function
@@ -124,6 +132,15 @@ pub struct ForecastMonth {
     pub planned_minor: i64,
     /// Estimated everyday spending in the Period after today (positive).
     pub everyday_minor: i64,
+    /// Projected Income in the Period after today: the occurrences of
+    /// Planned items in income Categories (usually positive).
+    pub income_minor: i64,
+    /// Projected Expenses in the Period after today: the occurrences of
+    /// Planned items in expense Categories (a positive one is a Refund and
+    /// reduces them) less `everyday_minor` (usually negative).
+    /// `income_minor + expenses_minor` is the Period's change in the Net
+    /// position, its Expected saved.
+    pub expenses_minor: i64,
     /// The projected Net position at the end of the Period.
     pub net_position_minor: i64,
     /// The projected main Account balance at the end of the Period.
@@ -140,6 +157,14 @@ pub struct ScenarioMonth {
     /// What the Scenario changes in the Period's Spendable: its occurrences
     /// after today that aren't spread, plus its Set-asides for the Period.
     pub spendable_change_minor: i64,
+    /// The Forecast's `income_minor` plus the Scenario's positive
+    /// occurrences in the Period (a What-if item has no Category, so its
+    /// sign says which it is).
+    pub income_minor: i64,
+    /// The Forecast's `expenses_minor` plus the Scenario's negative
+    /// occurrences in the Period. `income_minor + expenses_minor` is the
+    /// Period's change in the Net position with the Scenario.
+    pub expenses_minor: i64,
     /// The projected Net position at the end of the Period with the
     /// Scenario.
     pub net_position_minor: i64,
@@ -408,12 +433,18 @@ fn calculate(data: &Data) -> Forecast {
     let mut period = current;
     loop {
         let (mut planned_minor, mut planned_main) = (0, 0);
+        // Income or Expenses by the Category's kind, not by sign.
+        let (mut income_minor, mut expenses_minor) = (0, 0);
         for o in data
             .occurrences
             .iter()
             .filter(|o| Period::containing(o.due_date) == period)
         {
             planned_minor += o.amount_minor;
+            match o.kind {
+                CategoryKind::Income => income_minor += o.amount_minor,
+                CategoryKind::Expense => expenses_minor += o.amount_minor,
+            }
             if data.main_account_id.as_deref() == Some(o.account_id.as_str()) {
                 planned_main += o.amount_minor;
             }
@@ -437,6 +468,7 @@ fn calculate(data: &Data) -> Forecast {
             };
             everyday_minor += amount;
         }
+        expenses_minor -= everyday_minor;
         net += planned_minor - everyday_minor;
         main = main.map(|m| m + planned_main - everyday_minor);
         let end = point(period.last_day(), net, main);
@@ -451,6 +483,7 @@ fn calculate(data: &Data) -> Forecast {
         }
 
         let (mut what_if_minor, mut what_if_main, mut spendable_change_minor) = (0, 0, 0);
+        let (mut what_if_income, mut what_if_expenses) = (0, 0);
         for (item, dates) in &what_if {
             let due = dates
                 .iter()
@@ -458,6 +491,11 @@ fn calculate(data: &Data) -> Forecast {
                 .count() as i64;
             let amount = item.amount_minor * due;
             what_if_minor += amount;
+            if amount > 0 {
+                what_if_income += amount;
+            } else {
+                what_if_expenses += amount;
+            }
             if data.main_account_id.as_deref() == Some(item.account_id.as_str()) {
                 what_if_main += amount;
             }
@@ -490,6 +528,8 @@ fn calculate(data: &Data) -> Forecast {
             period,
             what_if_minor,
             spendable_change_minor,
+            income_minor: income_minor + what_if_income,
+            expenses_minor: expenses_minor + what_if_expenses,
             net_position_minor: with.net_position_minor,
             main_account_minor: with.main_account_minor,
         });
@@ -497,6 +537,8 @@ fn calculate(data: &Data) -> Forecast {
             period,
             planned_minor,
             everyday_minor,
+            income_minor,
+            expenses_minor,
             net_position_minor: net,
             main_account_minor: main,
         });

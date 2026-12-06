@@ -1126,3 +1126,309 @@ fn a_what_if_item_reads_once_and_every_schedule_from_json() {
         serde_json::json!({"kind":"monthly","day":1,"every_months":1})
     );
 }
+
+// Income and Expenses per Period: Planned items by their Category's kind,
+// everyday spending as Expenses, What-if items by their sign.
+
+/// Per month: (Period, Income, Expenses).
+fn split(forecast: &Forecast) -> Vec<(Period, i64, i64)> {
+    forecast
+        .months
+        .iter()
+        .map(|m| (m.period, m.income_minor, m.expenses_minor))
+        .collect()
+}
+
+/// Per month: (Period, Income, Expenses) with the Scenario.
+fn scenario_split(scenario: &ScenarioForecast) -> Vec<(Period, i64, i64)> {
+    scenario
+        .months
+        .iter()
+        .map(|m| (m.period, m.income_minor, m.expenses_minor))
+        .collect()
+}
+
+/// Per month: the change in the Net position across the Period, starting
+/// from today's.
+fn net_changes(today: i64, nets: impl Iterator<Item = i64>) -> Vec<i64> {
+    let mut previous = today;
+    nets.map(|net| {
+        let change = net - previous;
+        previous = net;
+        change
+    })
+    .collect()
+}
+
+impl Fixture {
+    /// A monthly Planned item of `amount_minor` (positive) in the expense
+    /// `category` on `day`. `planned::create` only takes Expenses below
+    /// zero, so it is created negative and its amount is flipped in the
+    /// store, as a synced row from elsewhere could have it.
+    fn refund_planned(&mut self, category: &Category, amount_minor: i64, day: u32) {
+        self.planned(
+            category,
+            -amount_minor,
+            Schedule::Monthly {
+                day,
+                every_months: 1,
+            },
+            None,
+        );
+        self.store
+            .conn()
+            .execute(
+                "UPDATE planned_item SET amount_minor = ?1 WHERE category_id = ?2",
+                (amount_minor, &category.id),
+            )
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_planned_income_and_a_planned_expense_land_in_their_fields_in_their_month() {
+    let mut f = fixture();
+    let salary = f.salary.clone();
+    let insurance = f.expense("Insurance");
+    f.planned(
+        &salary,
+        200_000,
+        Schedule::Monthly {
+            day: 27,
+            every_months: 1,
+        },
+        None,
+    );
+    f.planned(
+        &insurance,
+        -60_000,
+        Schedule::Yearly { month: 12, day: 15 },
+        None,
+    );
+
+    let forecast = f.forecast();
+
+    assert_eq!(
+        split(&forecast)[..3],
+        [
+            (p("2026-11"), 200_000, 0),
+            (p("2026-12"), 200_000, -60_000),
+            (p("2027-01"), 200_000, 0),
+        ]
+    );
+}
+
+#[test]
+fn a_positive_planned_item_in_an_expense_category_is_a_refund_that_reduces_expenses() {
+    let mut f = fixture();
+    let rent = f.expense("Rent");
+    let share = f.expense("Flatmate's share");
+    f.planned(
+        &rent,
+        -80_000,
+        Schedule::Monthly {
+            day: 1,
+            every_months: 1,
+        },
+        None,
+    );
+    // A Refund: positive, but in an expense Category, so not Income.
+    f.refund_planned(&share, 30_000, 2);
+
+    let forecast = f.forecast();
+
+    // November's are already past; December on: −800 + 300.
+    assert_eq!(split(&forecast)[0], (p("2026-11"), 0, 0));
+    assert!(split(&forecast)[1..]
+        .iter()
+        .all(|&(_, income, expenses)| income == 0 && expenses == -50_000));
+}
+
+#[test]
+fn the_everyday_estimate_is_in_expenses() {
+    let mut f = fixture();
+    f.budget(&f.groceries.clone(), BudgetPer::Period, 40_000);
+    f.spend("2026-11-10", 15_000, &f.groceries.clone());
+
+    let forecast = f.forecast();
+
+    for m in &forecast.months {
+        assert_eq!(m.income_minor, 0);
+        assert_eq!(m.expenses_minor, -m.everyday_minor);
+    }
+    // What is left of the Budget this Period, then all of it.
+    assert_eq!(forecast.months[0].expenses_minor, -25_000);
+    assert_eq!(forecast.months[1].expenses_minor, -40_000);
+}
+
+#[test]
+fn what_if_items_split_by_sign_in_the_scenario_only() {
+    let mut f = fixture();
+    let salary = f.salary.clone();
+    f.budget(&f.groceries.clone(), BudgetPer::Period, 40_000);
+    f.planned(
+        &salary,
+        200_000,
+        Schedule::Monthly {
+            day: 27,
+            every_months: 1,
+        },
+        None,
+    );
+    let without = f.forecast();
+    let lease = what_if(&f.main, "Car lease", -30_000, monthly(25));
+    let bonus = WhatIfItem {
+        start_date: d("2027-02-10"),
+        ..what_if(&f.main, "Bonus", 50_000, WhatIfSchedule::Once)
+    };
+
+    let (forecast, scenario) = f.with_scenario(&[lease, bonus]);
+
+    // The Forecast's own split doesn't move.
+    assert_eq!(split(&forecast), split(&without));
+    let expected: Vec<(Period, i64, i64)> = split(&forecast)
+        .into_iter()
+        .map(|(period, income, expenses)| {
+            let bonus = if period == p("2027-02") { 50_000 } else { 0 };
+            (period, income + bonus, expenses - 30_000)
+        })
+        .collect();
+    assert_eq!(scenario_split(&scenario), expected);
+    assert_eq!(
+        scenario_split(&scenario)[3],
+        (p("2027-02"), 250_000, -70_000)
+    );
+}
+
+#[test]
+fn income_plus_expenses_is_the_change_in_the_net_position_in_every_period() {
+    let mut f = fixture();
+    let groceries = f.groceries.clone();
+    let salary = f.salary.clone();
+    let rent = f.expense("Rent");
+    let share = f.expense("Flatmate's share");
+    let insurance = f.expense("Insurance");
+    let savings = account(
+        &mut f.store,
+        "Savings",
+        AccountKind::Savings,
+        500_000,
+        "2026-07-31",
+        false,
+    );
+    for date in ["2026-08-05", "2026-09-05", "2026-10-05", "2026-11-05"] {
+        f.spend(date, 30_000, &groceries);
+    }
+    f.planned(
+        &salary,
+        200_000,
+        Schedule::Monthly {
+            day: 27,
+            every_months: 1,
+        },
+        None,
+    );
+    f.planned(
+        &rent,
+        -80_000,
+        Schedule::Monthly {
+            day: 1,
+            every_months: 1,
+        },
+        None,
+    );
+    f.refund_planned(&share, 30_000, 2);
+    f.planned(
+        &insurance,
+        -60_000,
+        Schedule::Yearly { month: 6, day: 15 },
+        Some(true),
+    );
+    let items = [
+        what_if(&f.main, "Car lease", -30_000, monthly(25)),
+        what_if(&savings, "Side job", 20_000, monthly(10)),
+        WhatIfItem {
+            set_aside: true,
+            ..what_if(
+                &f.main,
+                "Car insurance",
+                -120_000,
+                WhatIfSchedule::Repeats(Schedule::Yearly { month: 3, day: 15 }),
+            )
+        },
+    ];
+
+    let forecast = forecast::for_today(&f.store, d(TODAY), 24, &items).unwrap();
+    let scenario = forecast.scenario.clone().unwrap();
+
+    assert_eq!(forecast.months.len(), 25);
+    let today = forecast.today.net_position_minor;
+    let sums = |months: &[(Period, i64, i64)]| -> Vec<i64> {
+        months.iter().map(|&(_, i, e)| i + e).collect()
+    };
+    assert_eq!(
+        sums(&split(&forecast)),
+        net_changes(today, forecast.months.iter().map(|m| m.net_position_minor))
+    );
+    assert_eq!(
+        sums(&scenario_split(&scenario)),
+        net_changes(today, scenario.months.iter().map(|m| m.net_position_minor))
+    );
+    // Something lands on both sides (November's Groceries are all spent
+    // and its rent is paid).
+    assert!(forecast.months.iter().all(|m| m.income_minor > 0));
+    assert!(forecast.months[1..].iter().all(|m| m.expenses_minor < 0));
+}
+
+#[test]
+fn the_split_leaves_the_forecasts_other_fields_unchanged() {
+    let mut f = fixture();
+    let salary = f.salary.clone();
+    let rent = f.expense("Rent");
+    f.spend("2026-10-05", 30_000, &f.groceries.clone());
+    f.planned(
+        &salary,
+        200_000,
+        Schedule::Monthly {
+            day: 27,
+            every_months: 1,
+        },
+        None,
+    );
+    f.planned(
+        &rent,
+        -80_000,
+        Schedule::Monthly {
+            day: 1,
+            every_months: 1,
+        },
+        None,
+    );
+
+    let forecast = f.forecast();
+
+    // Groceries average 100 (300 over 3 Periods).
+    let months: Vec<_> = forecast
+        .months
+        .iter()
+        .take(3)
+        .map(|m| {
+            (
+                m.period,
+                m.planned_minor,
+                m.everyday_minor,
+                m.net_position_minor,
+                m.main_account_minor,
+            )
+        })
+        .collect();
+    assert_eq!(
+        months,
+        [
+            (p("2026-11"), 200_000, 10_000, 260_000, Some(260_000)),
+            (p("2026-12"), 120_000, 10_000, 370_000, Some(370_000)),
+            (p("2027-01"), 120_000, 10_000, 480_000, Some(480_000)),
+        ]
+    );
+    assert_eq!(forecast.end_of_year.net_position_minor, 370_000);
+}

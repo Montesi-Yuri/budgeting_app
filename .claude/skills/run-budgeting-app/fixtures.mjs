@@ -69,12 +69,21 @@ export function forecastReply(horizon = 12, { scenario = false } = {}) {
 	const points = {}
 	for (let i = index; i <= Math.max(horizonEnd, yearEnd); i++) {
 		const [y, m] = [Math.floor(i / 12), (i % 12) + 1]
-		// Salary and rent every month; insurance in June; a holiday in August.
-		const planned = 225000 - (m === 6 ? 60000 : 0) - (m === 8 ? 240000 : 0)
+		// Salary (Income) and rent every month; insurance in June; a holiday in August.
+		const income = 320000
+		const planned = income - 95000 - (m === 6 ? 60000 : 0) - (m === 8 ? 240000 : 0)
 		const everyday = i === index ? 31000 : 52000
 		net += planned - everyday
 		main += planned - everyday
-		months.push({ period: ym(y, m), planned_minor: planned, everyday_minor: everyday, net_position_minor: net, main_account_minor: main })
+		months.push({
+			period: ym(y, m),
+			planned_minor: planned,
+			everyday_minor: everyday,
+			income_minor: income,
+			expenses_minor: planned - income - everyday,
+			net_position_minor: net,
+			main_account_minor: main,
+		})
 		const point = { date: last(y, m), net_position_minor: net, main_account_minor: main }
 		if (i === index) points.end_of_period = point
 		if (i === yearEnd) points.end_of_year = point
@@ -105,6 +114,8 @@ function scenarioReply(months, points, todayDate) {
 			period: m.period,
 			what_if_minor: whatIf,
 			spendable_change_minor: whatIf,
+			income_minor: m.income_minor + Math.max(whatIf, 0),
+			expenses_minor: m.expenses_minor + Math.min(whatIf, 0),
 			net_position_minor: m.net_position_minor + added,
 			main_account_minor: m.main_account_minor + added,
 		}

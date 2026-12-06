@@ -20,6 +20,15 @@ export type ForecastMonth = {
 	planned_minor: number
 	/** Estimated everyday spending after today (positive). */
 	everyday_minor: number
+	/** Projected Income after today: Planned items in income Categories (usually positive). */
+	income_minor: number
+	/**
+	 * Projected Expenses after today: Planned items in expense Categories (a
+	 * positive one is a Refund) less the everyday estimate (usually negative).
+	 * `income_minor + expenses_minor` is the Period's Expected saved, the change
+	 * in the Net position.
+	 */
+	expenses_minor: number
 	net_position_minor: number
 	main_account_minor: number | null
 }
@@ -61,6 +70,13 @@ export type ScenarioMonth = {
 	what_if_minor: number
 	/** Its occurrences that aren't spread, plus its Set-asides for the Period. */
 	spendable_change_minor: number
+	/** The Forecast's Income plus the Scenario's positive occurrences. */
+	income_minor: number
+	/**
+	 * The Forecast's Expenses plus the Scenario's negative occurrences.
+	 * `income_minor + expenses_minor` is the change in the Net position with the Scenario.
+	 */
+	expenses_minor: number
 	net_position_minor: number
 	main_account_minor: number | null
 }

@@ -1,23 +1,9 @@
 // Pure helpers for showing the Forecast (no I/O).
-import type { Forecast } from '@/shared/api'
-import { periodLabel } from '@/shared/lib/periods'
+import type { Forecast, ScenarioForecast } from '@/shared/api'
+import { periodLabel, periodOf } from '@/shared/lib/periods'
 
 /** Complete Periods of history below which the Forecast is low confidence. */
 export const HISTORY_PERIODS = 3
-
-/**
- * Bar lengths (0-100) for the month-by-month Net position: the largest
- * amount, by size, is a full bar. A negative Net position is marked so it
- * can be drawn in the negative colour. A non-zero amount is never shorter
- * than 1%, so it stays visible.
- */
-export function netBars(amounts: number[]): { percent: number, negative: boolean }[] {
-	const largest = Math.max(0, ...amounts.map(Math.abs))
-	return amounts.map((amount) => {
-		const percent = largest === 0 ? 0 : Math.round((Math.abs(amount) / largest) * 100)
-		return { percent: amount !== 0 ? Math.max(1, percent) : 0, negative: amount < 0 }
-	})
-}
 
 /** Why the Forecast is low confidence, or null when it isn't. */
 export function confidenceText(completePeriods: number): string | null {
@@ -40,19 +26,112 @@ export function horizonText(horizon: number): string {
 	return `${horizon} ${horizon === 1 ? 'Period' : 'Periods'} ahead`
 }
 
-/**
- * The labels of the projected points: "End of November 2026", "End of 2026"
- * and, for the horizon, "End of November 2027" (the picker above says how
- * many Periods ahead that is).
- */
+/** The labels of the projected points: "End of November 2026" and "End of 2026". */
 export function pointLabels(
-	forecast: Pick<Forecast, 'end_of_period' | 'end_of_year' | 'end_of_horizon'>,
+	forecast: Pick<Forecast, 'end_of_period' | 'end_of_year'>,
 	locale?: string,
-): { endOfPeriod: string, endOfYear: string, endOfHorizon: string } {
-	const endOf = (date: string) => `End of ${periodLabel(date.slice(0, 7), locale)}`
+): { endOfPeriod: string, endOfYear: string } {
 	return {
-		endOfPeriod: endOf(forecast.end_of_period.date),
+		endOfPeriod: `End of ${periodLabel(periodOf(forecast.end_of_period.date), locale)}`,
 		endOfYear: `End of ${forecast.end_of_year.date.slice(0, 4)}`,
-		endOfHorizon: endOf(forecast.end_of_horizon.date),
+	}
+}
+
+/**
+ * The months from today to the end of the horizon: the Forecast's months run
+ * to the end of the horizon or of the year, whichever is later, so later
+ * Periods are dropped.
+ */
+export function withinHorizon<T extends { period: string }>(months: T[], endOfHorizon: string): T[] {
+	const last = periodOf(endOfHorizon)
+	return months.filter((m) => m.period <= last)
+}
+
+type IncomeExpenses = { income_minor: number, expenses_minor: number }
+
+/** Income, Expenses and Expected saved over a span of Periods. */
+export type Totals = IncomeExpenses & { expected_saved_minor: number }
+
+/** Expected saved: projected Income plus Expenses (the change in the Net position). */
+export function expectedSaved(month: IncomeExpenses): number {
+	return month.income_minor + month.expenses_minor
+}
+
+/** Income, Expenses and Expected saved added up over some months. */
+export function totals(months: IncomeExpenses[]): Totals {
+	const sum: IncomeExpenses = {
+		income_minor: months.reduce((s, m) => s + m.income_minor, 0),
+		expenses_minor: months.reduce((s, m) => s + m.expenses_minor, 0),
+	}
+	return { ...sum, expected_saved_minor: expectedSaved(sum) }
+}
+
+/** A monthly table row's Period: the first one is partial, as only what is expected after today counts. */
+export function monthLabel(period: string, first: boolean, locale?: string): string {
+	return first ? `${periodLabel(period, locale)} (rest)` : periodLabel(period, locale)
+}
+
+/** "From today to 30 November 2027": the span the results cover. */
+export function horizonCaption(endOfHorizon: string, locale?: string): string {
+	const [year, month, day] = endOfHorizon.split('-').map(Number)
+	const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+		.format(new Date(year, month - 1, day))
+	return `From today to ${date}`
+}
+
+export type ResultRow = {
+	period: string
+	label: string
+	/** The Forecast's Expected saved. */
+	expected_saved_minor: number
+	what_if_minor: number
+	/** Expected saved with the Scenario. */
+	expected_saved_with_minor: number
+	net_with_minor: number
+}
+
+export type ScenarioResults = {
+	caption: string
+	/** Income, Expenses and Expected saved with the Scenario: the donut. */
+	withScenario: Totals
+	/** The Forecast's Expected saved, without the Scenario. */
+	expected_saved_minor: number
+	/** The What-if items' total. */
+	what_if_minor: number
+	spendable: { without_minor: number, with_minor: number, change_minor: number }
+	rows: ResultRow[]
+}
+
+/**
+ * What the results show with the Scenario, from today to the end of the
+ * horizon: the donut's totals, the breakdown and one table row per Period.
+ * The Scenario's months match the Forecast's one for one.
+ */
+export function scenarioResults(
+	forecast: Pick<Forecast, 'months' | 'end_of_horizon'>,
+	scenario: ScenarioForecast,
+	locale?: string,
+): ScenarioResults {
+	const end = forecast.end_of_horizon.date
+	const months = withinHorizon(forecast.months, end)
+	const withMonths = withinHorizon(scenario.months, end)
+	return {
+		caption: horizonCaption(end, locale),
+		withScenario: totals(withMonths),
+		expected_saved_minor: totals(months).expected_saved_minor,
+		what_if_minor: withMonths.reduce((sum, m) => sum + m.what_if_minor, 0),
+		spendable: {
+			without_minor: scenario.spendable_minor,
+			with_minor: scenario.spendable_with_scenario_minor,
+			change_minor: scenario.spendable_with_scenario_minor - scenario.spendable_minor,
+		},
+		rows: months.map((m, i) => ({
+			period: m.period,
+			label: monthLabel(m.period, i === 0, locale),
+			expected_saved_minor: expectedSaved(m),
+			what_if_minor: withMonths[i].what_if_minor,
+			expected_saved_with_minor: expectedSaved(withMonths[i]),
+			net_with_minor: withMonths[i].net_position_minor,
+		})),
 	}
 }

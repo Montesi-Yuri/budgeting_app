@@ -1,23 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
-import Chip from '@mui/material/Chip'
-import LinearProgress from '@mui/material/LinearProgress'
+import Divider from '@mui/material/Divider'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
+import { useTheme } from '@mui/material/styles'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import ToggleButton from '@mui/material/ToggleButton'
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { AccountWithBalance, accountsApi, errorMessage, Forecast, forecastApi, ForecastPoint, WhatIfItem } from '@/shared/api'
-import { localToday, periodLabel } from '@/shared/lib/periods'
+import { AccountWithBalance, accountsApi, errorMessage, Forecast, forecastApi, ScenarioForecast, WhatIfItem } from '@/shared/api'
+import { formatMinor } from '@/shared/lib/money'
+import { localToday } from '@/shared/lib/periods'
 import { useDataChanged, useWhenVisible } from '@/shared/hooks'
-import { ErrorAlert, Money } from '@/shared/ui'
-import { confidenceText, Horizon, HORIZONS, horizonText, netBars, pointLabels } from '../lib/forecast'
+import { Donut, ErrorAlert, Money } from '@/shared/ui'
+import { confidenceText, pointLabels, scenarioResults } from '../lib/forecast'
 import { formatDifference, whatIfRequest } from '../lib/scenario'
 import {
 	addWhatIfItem,
@@ -38,13 +37,6 @@ function Section({ title, label, children }: { title?: string, label?: string, c
 		</Paper>
 	)
 }
-
-function Note({ children }: { children: React.ReactNode }) {
-	return <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>{children}</Typography>
-}
-
-/** Planned items and Everyday spending: hidden on narrow screens, as before. */
-const wideOnly = { display: { xs: 'none', sm: 'table-cell' } }
 
 /** A signed difference, red when negative. */
 function Difference({ minor, currency }: { minor: number, currency: string }) {
@@ -112,6 +104,8 @@ export default function ForecastPage({ currency }: { currency: string }) {
 	const scenarioSection = (
 		<ScenarioSection
 			currency={currency}
+			horizon={horizon}
+			onHorizonChange={(h) => updateForecastSession({ horizon: h })}
 			today={localToday()}
 			accounts={accounts}
 			scenario={scenario}
@@ -146,7 +140,7 @@ export default function ForecastPage({ currency }: { currency: string }) {
 		return (
 			<>
 				<ErrorAlert message={error} />
-				{scenario.length > 0 && <Box sx={{ mt: 2 }}>{scenarioSection}</Box>}
+				<Box sx={{ mt: 2 }}>{scenarioSection}</Box>
 				{makePlannedDialog}
 			</>
 		)
@@ -155,198 +149,117 @@ export default function ForecastPage({ currency }: { currency: string }) {
 
 	const lowConfidence = confidenceText(forecast.complete_periods)
 	const labels = pointLabels(forecast)
-	const bars = netBars(forecast.months.map((m) => m.net_position_minor))
-	// Null with no enabled What-if items: the page is the Forecast alone.
-	const withScenario = forecast.scenario
 
-	const projection = (label: string, point: ForecastPoint, withPoint?: ForecastPoint) => (
-		<Box sx={{ flex: '1 1 180px' }} aria-label={label} role="group">
+	const netPositionAt = (label: string, minor: number) => (
+		<Box sx={{ flex: '1 1 160px' }} aria-label={label} role="group">
 			<Typography variant="body2" color="textSecondary">{label}</Typography>
-			<Typography variant="h5" component="div" sx={{ fontWeight: 700 }}>{money(point.net_position_minor)}</Typography>
-			{withPoint && (
-				<>
-					<Typography variant="body2" component="div">
-						With Scenario:
-						{' '}
-						<Box component="span" sx={{ fontWeight: 600 }}>{money(withPoint.net_position_minor)}</Box>
-					</Typography>
-					<Typography variant="body2" component="div">
-						Difference:
-						{' '}
-						<Difference minor={withPoint.net_position_minor - point.net_position_minor} currency={currency} />
-					</Typography>
-				</>
-			)}
-			{forecast.main_account_name && point.main_account_minor !== null && (
-				<Typography variant="body2" color="textSecondary">
-					{forecast.main_account_name}
-					:
-					{' '}
-					{money(point.main_account_minor)}
-					{withPoint && withPoint.main_account_minor !== null && withPoint.main_account_minor !== point.main_account_minor && (
-						<>
-							{' → '}
-							{money(withPoint.main_account_minor)}
-						</>
-					)}
-				</Typography>
-			)}
+			<Typography variant="h5" component="div" sx={{ fontWeight: 700 }}>{money(minor)}</Typography>
 		</Box>
 	)
 
 	return (
 		<>
-			{lowConfidence && (
-				<Alert severity="warning" role="status" sx={{ mb: 2 }}>
-					{lowConfidence}
-					{' '}
-					Everyday spending without a Budget is estimated from the history there is.
-				</Alert>
-			)}
-
-			<Section label="Projected Net position">
-				<Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
-					<Typography variant="body2" color="textSecondary" id="forecast-horizon-label">Look ahead</Typography>
-					<ToggleButtonGroup
-						exclusive
-						size="small"
-						value={horizon}
-						onChange={(_, value: Horizon | null) => value !== null && updateForecastSession({ horizon: value })}
-						aria-labelledby="forecast-horizon-label"
-					>
-						{HORIZONS.map((h) => (
-							<ToggleButton key={h} value={h} aria-label={horizonText(h)}>{h}</ToggleButton>
-						))}
-					</ToggleButtonGroup>
-					<Typography variant="body2" color="textSecondary">Periods</Typography>
-				</Stack>
-				<Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1.5 }}>
-					{projection('Net position today', forecast.today, withScenario?.today)}
-					{projection(labels.endOfPeriod, forecast.end_of_period, withScenario?.end_of_period)}
-					{projection(labels.endOfYear, forecast.end_of_year, withScenario?.end_of_year)}
-					{projection(labels.endOfHorizon, forecast.end_of_horizon, withScenario?.end_of_horizon)}
-				</Stack>
-				{withScenario && (
-					<Typography variant="body2" sx={{ mt: 2 }} aria-label="Spendable this Period">
-						Spendable this Period:
-						{' '}
-						{money(withScenario.spendable_minor)}
-						{', with the Scenario: '}
-						<Box component="span" sx={{ fontWeight: 600 }}>{money(withScenario.spendable_with_scenario_minor)}</Box>
-						{' '}
-						(
-						<Difference minor={withScenario.spendable_with_scenario_minor - withScenario.spendable_minor} currency={currency} />
-						)
-					</Typography>
-				)}
-			</Section>
+			{lowConfidence && <Alert severity="warning" role="status" sx={{ mb: 2 }}>{lowConfidence}</Alert>}
 
 			{scenarioSection}
 			{makePlannedDialog}
 
-			<Section title="Month by month">
-				<Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-					Projected Net position at the end of each Period
+			<Section title="Net position" label="Net position">
+				<Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1.5 }}>
+					{netPositionAt('Today', forecast.today.net_position_minor)}
+					{netPositionAt(labels.endOfPeriod, forecast.end_of_period.net_position_minor)}
+					{netPositionAt(labels.endOfYear, forecast.end_of_year.net_position_minor)}
+				</Stack>
+				<Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
+					Only what is expected after today counts. Transfers aren&apos;t projected.
 				</Typography>
-				<Table aria-label="Projected Net position at the end of each Period">
-					<TableHead>
-						<TableRow>
-							<TableCell>Period</TableCell>
-							<TableCell align="right" sx={wideOnly}>Planned items</TableCell>
-							<TableCell align="right" sx={wideOnly}>Everyday spending</TableCell>
-							<TableCell align="right">Net position</TableCell>
-							{withScenario && (
-								<>
-									<TableCell align="right">What-if items</TableCell>
-									<TableCell align="right">Spendable change</TableCell>
-									<TableCell align="right">Net position with Scenario</TableCell>
-								</>
-							)}
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{forecast.months.map((m, i) => (
-							<TableRow key={m.period}>
-								<TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>
-									{periodLabel(m.period)}
-									<LinearProgress
-										variant="determinate"
-										value={bars[i].percent}
-										color={bars[i].negative ? 'error' : 'primary'}
-										aria-hidden="true"
-										sx={{ mt: 0.5, height: 8, borderRadius: 1, minWidth: 80 }}
-									/>
-								</TableCell>
-								<TableCell align="right" sx={wideOnly}>{money(m.planned_minor)}</TableCell>
-								<TableCell align="right" sx={wideOnly}>{money(-m.everyday_minor)}</TableCell>
-								<TableCell align="right">{money(m.net_position_minor)}</TableCell>
-								{withScenario && (
-									<>
-										<TableCell align="right">{money(withScenario.months[i].what_if_minor)}</TableCell>
-										<TableCell align="right">
-											<Difference minor={withScenario.months[i].spendable_change_minor} currency={currency} />
-										</TableCell>
-										<TableCell align="right" sx={{ fontWeight: 600 }}>{money(withScenario.months[i].net_position_minor)}</TableCell>
-									</>
-								)}
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-				<Note>
-					Planned items are counted on their due dates, a yearly one in its own month. Transfers are not projected: they
-					move money between Accounts without changing the Net position.
-					{withScenario && (
-						<>
-							{' '}
-							What-if items are counted on their due dates too, even when spread as Set-asides; the Spendable change is
-							what they do to each Period&apos;s Spendable (their Set-asides instead, when spread).
-						</>
-					)}
-				</Note>
 			</Section>
 
-			<Section title="Everyday spending this Period">
-				{forecast.everyday.length === 0
-					? (
-							<Typography variant="body2" color="textSecondary">
-								No everyday spending expected yet. Add Budgets, or import a few Periods of Transactions.
-							</Typography>
-						)
-					: (
-							<Table aria-label="Everyday spending this Period">
-								<TableHead>
-									<TableRow>
-										<TableCell>Category</TableCell>
-										<TableCell align="right">Per Period</TableCell>
-										<TableCell align="right">Still expected</TableCell>
-									</TableRow>
-								</TableHead>
-								<TableBody>
-									{forecast.everyday.map((e) => (
-										<TableRow key={e.category_id ?? 'uncategorised'}>
-											<TableCell>
-												{e.name}
-												{' '}
-												<Chip
-													size="small"
-													variant="outlined"
-													label={e.source === 'budget' ? 'Budget' : 'average of last 3 Periods'}
-													sx={{ ml: 0.5, color: 'text.secondary' }}
-												/>
-											</TableCell>
-											<TableCell align="right">{money(-e.per_period_minor)}</TableCell>
-											<TableCell align="right">{money(-e.left_this_period_minor)}</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						)}
-				<Note>
-					Categories with a Planned item are left out, so they aren't counted twice. In later Periods the whole amount is
-					expected.
-				</Note>
-			</Section>
+			{/* Null with no switched-on What-if item: then there is nothing to compare. */}
+			{forecast.scenario && <Results forecast={forecast} scenario={forecast.scenario} currency={currency} />}
 		</>
+	)
+}
+
+/** The Scenario's effect from today to the end of the horizon: a donut, a breakdown and a monthly table. */
+function Results({ forecast, scenario, currency }: { forecast: Forecast, scenario: ScenarioForecast, currency: string }) {
+	const { palette } = useTheme()
+	const results = scenarioResults(forecast, scenario)
+	const money = (minor: number) => <Money minor={minor} currency={currency} />
+	const { income_minor: income, expenses_minor: expenses, expected_saved_minor: savedWith } = results.withScenario
+	const slices = [
+		{ label: 'Income', value: income, color: palette.success.main },
+		// Expenses are negative: the slice is their size.
+		{ label: 'Expenses', value: -expenses, color: palette.error.main },
+	]
+	const donutLabel = [
+		`Income ${formatMinor(income, currency)}`,
+		`Expenses ${formatMinor(expenses, currency)}`,
+		`Expected saved ${formatMinor(savedWith, currency)}`,
+	].join(', ')
+
+	const row = (label: React.ReactNode, amount: React.ReactNode, bold = false, dot?: string) => (
+		<Stack direction="row" spacing={3} sx={{ justifyContent: 'space-between', alignItems: 'baseline', fontWeight: bold ? 700 : undefined }}>
+			<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+				{dot && <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: dot, flexShrink: 0 }} />}
+				<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{label}</Box>
+			</Stack>
+			<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{amount}</Box>
+		</Stack>
+	)
+
+	return (
+		<Section title="With the Scenario" label="With the Scenario">
+			<Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>{results.caption}</Typography>
+			<Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 5, mb: 3 }}>
+				<Donut slices={slices} label={donutLabel}>
+					<Typography variant="body2" color="textSecondary">Expected saved</Typography>
+					<Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>{money(savedWith)}</Typography>
+				</Donut>
+				<Stack spacing={1.25} aria-label="Breakdown" role="group" sx={{ flex: '0 1 440px', minWidth: 300 }}>
+					{row('Income', money(income), false, palette.success.main)}
+					{row('Expenses', money(expenses), false, palette.error.main)}
+					<Divider />
+					{row('Expected saved without the Scenario', money(results.expected_saved_minor))}
+					{row('What-if items', <Difference minor={results.what_if_minor} currency={currency} />)}
+					{row('Expected saved with the Scenario', money(savedWith), true)}
+					<Divider />
+					{row(
+						'Spendable this Period',
+						<>
+							{money(results.spendable.without_minor)}
+							{' → '}
+							{money(results.spendable.with_minor)}
+							{' '}
+							(
+							<Difference minor={results.spendable.change_minor} currency={currency} />
+							)
+						</>,
+					)}
+				</Stack>
+			</Stack>
+			<Table size="small" aria-label="Expected saved each Period" sx={{ '& .MuiTableCell-root': { px: 1.25 } }}>
+				<TableHead sx={{ '& th': { whiteSpace: 'nowrap' } }}>
+					<TableRow>
+						<TableCell>Period</TableCell>
+						<TableCell align="right">Expected saved</TableCell>
+						<TableCell align="right">What-if items</TableCell>
+						<TableCell align="right">Expected saved with Scenario</TableCell>
+						<TableCell align="right">Net position with Scenario</TableCell>
+					</TableRow>
+				</TableHead>
+				<TableBody>
+					{results.rows.map((r) => (
+						<TableRow key={r.period}>
+							<TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>{r.label}</TableCell>
+							<TableCell align="right">{money(r.expected_saved_minor)}</TableCell>
+							<TableCell align="right"><Difference minor={r.what_if_minor} currency={currency} /></TableCell>
+							<TableCell align="right">{money(r.expected_saved_with_minor)}</TableCell>
+							<TableCell align="right" sx={{ fontWeight: 600 }}>{money(r.net_with_minor)}</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</Section>
 	)
 }

@@ -36,12 +36,16 @@ import {
 	whatIfFromDraft,
 	whatIfScheduleLabel,
 } from '../lib/scenario'
+import { Horizon, HORIZONS, horizonText } from '../lib/forecast'
 
 /** Editing: null = no form; `id` null = a new item. */
 type Editing = { id: string | null, item: WhatIfItem | null } | null
 
 type Props = {
 	currency: string
+	/** The horizon the Forecast looks ahead, picked at the top of the section. */
+	horizon: Horizon
+	onHorizonChange: (horizon: Horizon) => void
 	today: string
 	accounts: AccountWithBalance[]
 	scenario: Scenario
@@ -60,21 +64,35 @@ type Props = {
  * The Scenario: What-if items the user tries out on the Forecast. They live
  * in the Forecast session (never stored) and go away when the app closes.
  */
-export default function ScenarioSection({ currency, today, accounts, scenario, onSave, onSwitch, onRemove, onMakePlanned }: Props) {
+export default function ScenarioSection({ currency, horizon, onHorizonChange, today, accounts, scenario, onSave, onSwitch, onRemove, onMakePlanned }: Props) {
 	const [editing, setEditing] = useState<Editing>(null)
 	const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? 'Deleted Account'
 	const mainAccountId = (accounts.find((a) => a.is_main) ?? accounts[0])?.id ?? ''
 
 	return (
 		<Paper component="section" variant="outlined" aria-label="Scenario" sx={{ p: 2, mb: 2 }}>
-			<Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', mb: 1 }}>
-				<Box sx={{ flexGrow: 1 }}>
-					<Typography variant="h6" component="h2">Scenario</Typography>
-					<Typography variant="body2" color="textSecondary">
-						Try out Incomes and Expenses without recording them. They are added on top of the Forecast (they never
-						replace an estimate or a Planned item) and are gone when the app closes.
-					</Typography>
-				</Box>
+			<Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 1.5 }}>
+				<Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>Scenario</Typography>
+				<Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+					<Typography variant="body2" color="textSecondary" id="forecast-horizon-label">Look ahead</Typography>
+					<ToggleButtonGroup
+						exclusive
+						size="small"
+						value={horizon}
+						onChange={(_, value: Horizon | null) => value !== null && onHorizonChange(value)}
+						aria-labelledby="forecast-horizon-label"
+					>
+						{HORIZONS.map((h) => (
+							<ToggleButton key={h} value={h} aria-label={horizonText(h)} sx={{ px: 1.5 }}>{h}</ToggleButton>
+						))}
+					</ToggleButtonGroup>
+					<Typography variant="body2" color="textSecondary">Periods</Typography>
+				</Stack>
+			</Stack>
+			<Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
+				<Typography variant="body2" color="textSecondary" sx={{ flexGrow: 1 }}>
+					Try out Incomes and Expenses without recording them. They&apos;re gone when the app closes.
+				</Typography>
 				{editing === null && (
 					<Button
 						variant="contained"

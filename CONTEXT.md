@@ -91,6 +91,10 @@ _Avoid_: Savings goal
 A Period's Income plus its Expenses: what was left over, or negative when more was spent than came in. It counts only Transactions that have happened, not expected Planned items, and leaves out Uncategorised Transactions and Transfers. It is not the amount moved into savings Accounts, which is shown against the Savings target.
 _Avoid_: Net, surplus, result
 
+**Expected saved**:
+A Period's projected Income plus Expenses in the Forecast, counting only what is expected after today. It is not Saved, which counts only Transactions that have happened.
+_Avoid_: Projected saved
+
 **Set-aside**:
 The monthly share of a yearly or irregular Planned item that is subtracted from each Period's Spendable, such as 600 of insurance in June becoming 50 per Period.
 _Avoid_: Sinking fund, provision, accrual
@@ -107,7 +111,7 @@ An optional spending limit for one Category per Period or per Week, such as "Gro
 _Avoid_: Envelope, cap
 
 **Forecast**:
-The projected balance from today to the end of a horizon the user picks (6, 12, 24 or 36 Periods ahead), shown at the end of the current Period, at the end of the year and at the end of the horizon. In December, the end of the year means the end of the next year. It is shown for the Net position (the main number) and for the current account. Everyday spending is estimated from Budgets where they exist, otherwise from the average of the last 3 Periods. With less than 3 Periods of history, the Forecast is marked as low confidence.
+The projected balance from today to the end of a horizon the user picks (6, 12, 24 or 36 Periods ahead), shown today, at the end of the current Period and at the end of the year. In December, the end of the year means the end of the next year. It is shown for the Net position. Everyday spending is estimated from Budgets where they exist, otherwise from the average of the last 3 Periods. With less than 3 Periods of history, the Forecast is marked as low confidence.
 _Avoid_: Prediction, projection
 
 **What-if item**:
