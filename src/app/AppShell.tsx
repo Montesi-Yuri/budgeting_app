@@ -1,4 +1,10 @@
+import { useState } from 'react'
+import MenuIcon from '@mui/icons-material/Menu'
+import MenuOpenIcon from '@mui/icons-material/MenuOpen'
 import AppBar from '@mui/material/AppBar'
+import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
+import type { Theme } from '@mui/material/styles'
 import Badge from '@mui/material/Badge'
 import BottomNavigation from '@mui/material/BottomNavigation'
 import BottomNavigationAction from '@mui/material/BottomNavigationAction'
@@ -18,6 +24,9 @@ import { VIEW_ICONS } from './viewIcons'
 import { PHONE_VIEWS, View, VIEWS } from './views'
 
 const DRAWER_WIDTH = 220
+/** Wide enough for the icons alone: 20px padding either side of a 24px icon. */
+const COLLAPSED_WIDTH = 64
+const COLLAPSED_KEY = 'shell.sidebarCollapsed'
 
 type Props = {
 	mobile: boolean
@@ -49,35 +58,74 @@ function title(view: View): string {
 	return VIEWS.find((v) => v.view === view)?.label ?? ''
 }
 
-/** The PC: a permanent side drawer with every view, the view's title in the app bar. */
+// Whether the PC's side drawer is collapsed is a per-Device preference: it may be missing.
+function readCollapsed(): boolean {
+	try {
+		return localStorage.getItem(COLLAPSED_KEY) === 'true'
+	} catch {
+		return false
+	}
+}
+function saveCollapsed(collapsed: boolean) {
+	try {
+		localStorage.setItem(COLLAPSED_KEY, String(collapsed))
+	} catch {
+		// Not remembered; the drawer opens expanded next time.
+	}
+}
+
+/** The PC: a side drawer with every view (collapsible to icons only), the view's title in the app bar. */
 function DesktopShell({ view, onNavigate, pending, pageKey, children }: Props) {
+	const [collapsed, setCollapsed] = useState(readCollapsed)
+	const width = collapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH
+	const toggle = () => {
+		setCollapsed(!collapsed)
+		saveCollapsed(!collapsed)
+	}
+	const transition = (t: Theme) => t.transitions.create(['width', 'margin'], { duration: t.transitions.duration.shorter })
+
 	return (
 		<Box sx={{ display: 'flex', minHeight: '100vh' }}>
-			<AppBar position="fixed" sx={{ width: `calc(100% - ${DRAWER_WIDTH}px)`, ml: `${DRAWER_WIDTH}px` }}>
+			<AppBar position="fixed" sx={{ width: `calc(100% - ${width}px)`, ml: `${width}px`, transition }}>
 				<Toolbar variant="dense">
 					<Typography variant="h6" component="div" noWrap>{title(view)}</Typography>
 				</Toolbar>
 			</AppBar>
 			<Drawer
 				variant="permanent"
-				sx={{ width: DRAWER_WIDTH, flexShrink: 0 }}
-				slotProps={{ paper: { sx: { width: DRAWER_WIDTH, boxSizing: 'border-box' } } }}
+				sx={{ width, flexShrink: 0, transition }}
+				slotProps={{ paper: { sx: { width, boxSizing: 'border-box', overflowX: 'hidden', transition } } }}
 			>
-				<Toolbar variant="dense">
-					<Typography variant="h6" component="div" color="primary" sx={{ fontWeight: 700 }}>Budget</Typography>
+				<Toolbar variant="dense" disableGutters sx={{ px: 1.5, gap: 1 }}>
+					<Tooltip title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} placement="right">
+						<IconButton
+							onClick={toggle}
+							aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+							aria-expanded={!collapsed}
+						>
+							{collapsed ? <MenuIcon /> : <MenuOpenIcon />}
+						</IconButton>
+					</Tooltip>
+					{!collapsed && (
+						<Typography variant="h6" component="div" color="primary" noWrap sx={{ fontWeight: 700 }}>Budget</Typography>
+					)}
 				</Toolbar>
 				<Divider />
 				<List component="nav" aria-label="Views">
 					{VIEWS.map((v) => (
-						<ListItemButton
-							key={v.view}
-							selected={view === v.view}
-							aria-current={view === v.view ? 'page' : undefined}
-							onClick={() => onNavigate(v.view)}
-						>
-							<ListItemIcon><ViewIcon view={v.view} pending={pending} /></ListItemIcon>
-							<ListItemText primary={v.label} />
-						</ListItemButton>
+						<Tooltip key={v.view} title={collapsed ? v.label : ''} placement="right">
+							<ListItemButton
+								selected={view === v.view}
+								aria-current={view === v.view ? 'page' : undefined}
+								aria-label={collapsed ? v.label : undefined}
+								onClick={() => onNavigate(v.view)}
+								sx={{ px: 2.5 }}
+							>
+								<ListItemIcon><ViewIcon view={v.view} pending={pending} /></ListItemIcon>
+								{/* Hidden, not removed, so the rows keep their height when collapsed. */}
+								<ListItemText primary={v.label} aria-hidden={collapsed} sx={{ opacity: collapsed ? 0 : 1, whiteSpace: 'nowrap' }} />
+							</ListItemButton>
+						</Tooltip>
 					))}
 				</List>
 			</Drawer>
