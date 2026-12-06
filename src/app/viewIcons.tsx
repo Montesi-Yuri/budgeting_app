@@ -1,4 +1,5 @@
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
+import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
 import CategoryIcon from '@mui/icons-material/Category'
 import EventRepeatIcon from '@mui/icons-material/EventRepeat'
 import FileUploadIcon from '@mui/icons-material/FileUpload'
@@ -16,6 +17,7 @@ import type { View } from './views'
 /** The navigation icon of each view. */
 export const VIEW_ICONS: Record<View, SvgIconComponent> = {
 	home: HomeIcon,
+	spendable: AccountBalanceWalletIcon,
 	forecast: TrendingUpIcon,
 	review: PlaylistAddCheckIcon,
 	accounts: AccountBalanceIcon,

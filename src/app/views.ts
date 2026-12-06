@@ -1,9 +1,10 @@
 // The app's views (tabs), and which of them to refetch after a Sync.
 
-export type View = 'home' | 'forecast' | 'review' | 'accounts' | 'transactions' | 'uncategorised' | 'categories' | 'settings' | 'budgets' | 'import' | 'planned' | 'rules'
+export type View = 'home' | 'spendable' | 'forecast' | 'review' | 'accounts' | 'transactions' | 'uncategorised' | 'categories' | 'settings' | 'budgets' | 'import' | 'planned' | 'rules'
 
 export const VIEWS: { view: View, label: string }[] = [
 	{ view: 'home', label: 'Home' },
+	{ view: 'spendable', label: 'Spendable' },
 	{ view: 'forecast', label: 'Forecast' },
 	{ view: 'review', label: 'To review' },
 	{ view: 'accounts', label: 'Accounts' },
@@ -21,7 +22,7 @@ export const VIEWS: { view: View, label: string }[] = [
 export const PHONE_VIEWS: View[] = ['home', 'transactions', 'accounts', 'categories', 'settings']
 
 /** The views that show synced data. */
-// Home refreshes itself on `data://changed`, so it is not listed here.
+// Home and Spendable refresh themselves on `data://changed`, so they are not listed here.
 export type DataView = 'forecast' | 'review' | 'accounts' | 'transactions' | 'uncategorised' | 'categories' | 'budgets' | 'import' | 'planned' | 'rules'
 
 const ALL_VIEWS: DataView[] = ['forecast', 'review', 'accounts', 'transactions', 'uncategorised', 'categories', 'budgets', 'import', 'planned', 'rules']

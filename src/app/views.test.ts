@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { viewsToRefresh } from './views'
+import { PHONE_VIEWS, VIEWS, viewsToRefresh } from './views'
 
 describe('viewsToRefresh: the views showing what a Sync changed', () => {
 	it('refreshes every view that shows an Account after Accounts changed', () => {
@@ -31,5 +31,12 @@ describe('viewsToRefresh: the views showing what a Sync changed', () => {
 	})
 	it('refreshes nothing when nothing changed', () => {
 		expect(viewsToRefresh([])).toEqual([])
+	})
+})
+
+describe('VIEWS and PHONE_VIEWS: the navigation', () => {
+	it('puts Spendable second, straight under Home, on the PC only', () => {
+		expect(VIEWS.slice(0, 2).map((v) => v.view)).toEqual(['home', 'spendable'])
+		expect(PHONE_VIEWS).not.toContain('spendable')
 	})
 })

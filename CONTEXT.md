@@ -87,6 +87,10 @@ _Avoid_: Recurring, scheduled transaction, fixed cost
 A fixed amount per Period that the user intends to save. It is set aside when Spendable is calculated, and is shown next to the amount actually moved by Transfers into the savings Account in that Period.
 _Avoid_: Savings goal
 
+**Saved**:
+A Period's Income plus its Expenses: what was left over, or negative when more was spent than came in. It counts only Transactions that have happened, not expected Planned items, and leaves out Uncategorised Transactions and Transfers. It is not the amount moved into savings Accounts, which is shown against the Savings target.
+_Avoid_: Net, surplus, result
+
 **Set-aside**:
 The monthly share of a yearly or irregular Planned item that is subtracted from each Period's Spendable, such as 600 of insurance in June becoming 50 per Period.
 _Avoid_: Sinking fund, provision, accrual

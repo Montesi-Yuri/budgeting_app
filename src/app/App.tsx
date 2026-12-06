@@ -15,7 +15,7 @@ import { CategoriesPage } from '@/features/categories'
 import { SettingsPage } from '@/features/settings'
 import { ForecastPage } from '@/features/forecast'
 import { ImportPage } from '@/features/imports'
-import { HomePage, PhoneHome } from '@/features/home'
+import { HomePage, PhoneHome, SpendablePage } from '@/features/home'
 import { PlannedItemsPage } from '@/features/planned'
 import { RulesPage } from '@/features/rules'
 import { TransactionsPage, UncategorisedPage } from '@/features/transactions'
@@ -94,7 +94,8 @@ export default function App() {
 
 		return (
 			<AppShell mobile={mobile} view={view} onNavigate={setView} pending={pending} pageKey={`${view}-${refreshed[view] ?? 0}`}>
-				{view === 'home' && (mobile ? <PhoneHome currency={currency} /> : <HomePage currency={currency} />)}
+				{view === 'home' && (mobile ? <PhoneHome currency={currency} /> : <HomePage />)}
+				{view === 'spendable' && <SpendablePage currency={currency} />}
 				{view === 'forecast' && <ForecastPage currency={currency} />}
 				{view === 'review' && <ReviewPage currency={currency} onChanged={() => void loadPending()} />}
 				{view === 'accounts' && <AccountsPage currency={currency} />}
