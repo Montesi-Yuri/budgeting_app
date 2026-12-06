@@ -3,10 +3,11 @@
 //! year in June (CONTEXT.md).
 //!
 //! Expected occurrences are calculated from the schedule and never stored
-//! (sync-design §1.1, §1.7). [`PlannedItem::occurrences_between`] is the one
-//! place that expands a schedule into dates; Spendable, the Period view, and
-//! later fulfilment by imported Transactions (ticket 09) and the Forecast
-//! (ticket 11) all build on it.
+//! (sync-design §1.1, §1.7). [`Schedule::dates_between`] is the one place
+//! that expands a schedule into dates and [`Schedule::set_aside_for`] the one
+//! place that works out a Set-aside; Spendable, the Period view, fulfilment
+//! by imported Transactions, the Forecast and What-if items
+//! ([`crate::what_if`]) all build on them.
 //!
 //! A Planned item that occurs less often than monthly is spread as a
 //! Set-aside by default: its yearly total divided by 12 is subtracted from
@@ -76,6 +77,58 @@ impl Schedule {
         let first = period.first_day();
         let day = self.day().min(days_in_month(first.year(), first.month()));
         Date::new(first.year(), first.month(), day).expect("clamped to the month")
+    }
+
+    /// The dates within `from..=to` it falls on, in order, for an item that
+    /// starts on `start_date` and, if `end_date` is set, ends on it. This is
+    /// the one place a schedule is expanded into dates: Planned items and
+    /// What-if items ([`crate::what_if`]) both use it.
+    pub fn dates_between(
+        self,
+        start_date: Date,
+        end_date: Option<Date>,
+        from: Date,
+        to: Date,
+    ) -> Vec<Date> {
+        let from = from.max(start_date);
+        let to = end_date.map_or(to, |end| to.min(end));
+        let mut out = Vec::new();
+        if from > to {
+            return out;
+        }
+        let start = Period::containing(start_date);
+        let mut period = Period::containing(from);
+        while period.first_day() <= to {
+            if self.falls_in(start, period) {
+                let date = self.date_in(period);
+                if from <= date && date <= to {
+                    out.push(date);
+                }
+            }
+            period = period.next();
+        }
+        out
+    }
+
+    /// The Set-aside for `period` of an item of `amount_minor` on this
+    /// schedule, spread as Set-asides from `start_date` to `end_date`: its
+    /// yearly total divided by 12, signed like the amount (negative for an
+    /// Expense) and rounded down, so enough is set aside for an Expense. 0
+    /// unless `period` overlaps the start and end dates.
+    pub fn set_aside_for(
+        self,
+        amount_minor: i64,
+        start_date: Date,
+        end_date: Option<Date>,
+        period: Period,
+    ) -> i64 {
+        let live =
+            start_date <= period.last_day() && end_date.is_none_or(|end| period.first_day() <= end);
+        if !live {
+            return 0;
+        }
+        // amount × (12 / N occurrences a year) / 12
+        amount_minor.div_euclid(i64::from(self.months_between_occurrences()))
     }
 
     /// The `rrule` column (sync-design §1.3), e.g. `FREQ=MONTHLY;BYMONTHDAY=27`
@@ -158,39 +211,18 @@ impl PlannedItem {
     /// the schedule: occurrences that are fulfilled, skipped or moved
     /// (ticket 09) are not taken into account here.
     pub fn occurrences_between(&self, from: Date, to: Date) -> Vec<Date> {
-        let from = from.max(self.start_date);
-        let to = self.end_date.map_or(to, |end| to.min(end));
-        let mut out = Vec::new();
-        if from > to {
-            return out;
-        }
-        let start = Period::containing(self.start_date);
-        let mut period = Period::containing(from);
-        while period.first_day() <= to {
-            if self.schedule.falls_in(start, period) {
-                let date = self.schedule.date_in(period);
-                if from <= date && date <= to {
-                    out.push(date);
-                }
-            }
-            period = period.next();
-        }
-        out
+        self.schedule
+            .dates_between(self.start_date, self.end_date, from, to)
     }
 
-    /// The item's Set-aside for `period`: its yearly total divided by 12,
-    /// signed like the amount (negative for an Expense) and rounded down, so
-    /// enough is set aside for an Expense. 0 unless the item is spread as
-    /// Set-asides and `period` overlaps its start and end dates.
+    /// The item's Set-aside for `period` ([`Schedule::set_aside_for`]): 0
+    /// unless the item is spread as Set-asides.
     pub fn set_aside_for(&self, period: Period) -> i64 {
-        let live = self.start_date <= period.last_day()
-            && self.end_date.is_none_or(|end| period.first_day() <= end);
-        if !self.set_aside || !live {
+        if !self.set_aside {
             return 0;
         }
-        // amount × (12 / N occurrences a year) / 12
-        self.amount_minor
-            .div_euclid(i64::from(self.schedule.months_between_occurrences()))
+        self.schedule
+            .set_aside_for(self.amount_minor, self.start_date, self.end_date, period)
     }
 }
 
@@ -343,7 +375,7 @@ fn validate(conn: &Connection, item: &PlannedItem) -> Result<()> {
         }
         _ => {}
     }
-    validate_schedule(item.schedule)?;
+    validate_schedule(item.schedule, "Planned item")?;
     if item.set_aside && item.schedule.is_monthly() {
         return Err(Error::invalid(
             "Only Planned items that occur less often than monthly can be spread as Set-asides.",
@@ -357,24 +389,26 @@ fn validate(conn: &Connection, item: &PlannedItem) -> Result<()> {
     Ok(())
 }
 
-fn validate_schedule(schedule: Schedule) -> Result<()> {
+/// The rules for a schedule the user enters; `noun` names the item in the
+/// messages ("Planned item", "What-if item").
+pub(crate) fn validate_schedule(schedule: Schedule, noun: &str) -> Result<()> {
     match schedule {
         Schedule::Monthly { day, every_months } => {
             if !(1..=31).contains(&day) {
                 return Err(Error::invalid("The day of the month must be from 1 to 31."));
             }
             if !(1..=120).contains(&every_months) {
-                return Err(Error::invalid(
-                    "A Planned item occurs every 1 to 120 months.",
-                ));
+                return Err(Error::invalid(format!(
+                    "A {noun} occurs every 1 to 120 months."
+                )));
             }
         }
         Schedule::Yearly { month, day } => {
             // 2024 is a leap year, so 29 February is allowed.
             if Date::new(2024, month, day).is_none() {
-                return Err(Error::invalid(
-                    "Enter a real date for a yearly Planned item.",
-                ));
+                return Err(Error::invalid(format!(
+                    "Enter a real date for a yearly {noun}."
+                )));
             }
         }
     }
