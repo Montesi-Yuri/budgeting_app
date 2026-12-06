@@ -18,7 +18,7 @@ import { ImportPage } from '@/features/imports'
 import { HomePage, PhoneHome, SpendablePage } from '@/features/home'
 import { PlannedItemsPage } from '@/features/planned'
 import { RulesPage } from '@/features/rules'
-import { TransactionsPage, UncategorisedPage } from '@/features/transactions'
+import { showInAllAccounts, TransactionsPage, UncategorisedPage } from '@/features/transactions'
 import AppShell from './AppShell'
 import { createAppTheme } from './theme'
 import { View, viewsToRefresh } from './views'
@@ -94,7 +94,18 @@ export default function App() {
 
 		return (
 			<AppShell mobile={mobile} view={view} onNavigate={setView} pending={pending} pageKey={`${view}-${refreshed[view] ?? 0}`}>
-				{view === 'home' && (mobile ? <PhoneHome currency={currency} /> : <HomePage currency={currency} onOpenUncategorised={() => setView('uncategorised')} />)}
+				{view === 'home' && (mobile
+					? <PhoneHome currency={currency} />
+					: (
+							<HomePage
+								currency={currency}
+								onOpenUncategorised={() => setView('uncategorised')}
+								onOpenTransactions={(filter) => {
+									showInAllAccounts(filter)
+									setView('transactions')
+								}}
+							/>
+						))}
 				{view === 'spendable' && <SpendablePage currency={currency} />}
 				{view === 'forecast' && <ForecastPage currency={currency} />}
 				{view === 'review' && <ReviewPage currency={currency} onChanged={() => void loadPending()} />}

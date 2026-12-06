@@ -47,7 +47,8 @@ function categoryMatcher(filter: CategoryFilter, categories: Category[]): (id: s
 	return (id) => id !== null && covered.has(id)
 }
 
-export type SortKey = 'date' | 'description' | 'category' | 'amount'
+/** `account` is for the All Accounts list, which has an Account column. */
+export type SortKey = 'date' | 'description' | 'category' | 'amount' | 'account'
 export type TransactionSort = { key: SortKey, dir: 'asc' | 'desc' }
 
 /** The order transactions_list returns: newest first. */
@@ -72,6 +73,7 @@ const COMPARE: Record<SortKey, (a: TransactionView, b: TransactionView) => numbe
 	date: (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
 	description: (a, b) => compareText(a.description, b.description),
 	amount: (a, b) => a.amount_minor - b.amount_minor,
+	account: (a, b) => compareText(a.account_name, b.account_name),
 	// Uncategorised sorts after every Category.
 	category: (a, b) =>
 		a.category_name === null ? (b.category_name === null ? 0 : 1) : b.category_name === null ? -1 : compareText(a.category_name, b.category_name),

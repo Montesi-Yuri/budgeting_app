@@ -130,6 +130,16 @@ describe('sortTransactions', () => {
 		expect(ids(sortTransactions(mixed, { key: 'category', dir: 'desc' }))).toEqual(['none', 'home', 'groceries'])
 	})
 
+	it('by Account compares Account names, ignoring case', () => {
+		const mixed = [
+			txn('visa', { account_name: 'visa' }),
+			txn('bank', { account_name: 'Bank' }),
+			txn('cash', { account_name: 'Cash' }),
+		]
+		expect(ids(sortTransactions(mixed, { key: 'account', dir: 'asc' }))).toEqual(['bank', 'cash', 'visa'])
+		expect(ids(sortTransactions(mixed, { key: 'account', dir: 'desc' }))).toEqual(['visa', 'cash', 'bank'])
+	})
+
 	it('does not change the list it is given', () => {
 		const copy = [...list]
 		sortTransactions(list, { key: 'amount', dir: 'asc' })

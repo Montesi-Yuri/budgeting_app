@@ -294,6 +294,13 @@ pub fn list_for_account(store: &Store, account_id: &str) -> Result<Vec<Transacti
     list_where(store.conn(), "t.account_id = ?1", params![account_id])
 }
 
+/// Every live Account's live Transactions together, newest first (same
+/// day: last entered first): the rows of [`list_for_account`] for each
+/// live Account.
+pub fn list_all(store: &Store) -> Result<Vec<TransactionView>> {
+    list_live(store.conn())
+}
+
 /// Every live Transaction without a Category (or whose Category was
 /// deleted), on any live Account, newest first. Transactions in a Transfer
 /// that isn't rejected need no Category, so they are left out, and so are

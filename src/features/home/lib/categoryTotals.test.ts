@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, CategoryKind, CategoryTotal } from '@/shared/api'
-import { categoryTotalsTable, shareLabel, uncategorisedNote } from './categoryTotals'
+import { categoryTotalsTable, shareLabel, transactionsFilter, uncategorisedNote } from './categoryTotals'
 
 function category(id: string, kind: CategoryKind, parent_id: string | null = null): Category {
 	return { id, name: id[0].toUpperCase() + id.slice(1), kind, parent_id, color: null, position: 0 }
@@ -127,5 +127,21 @@ describe('uncategorisedNote', () => {
 		expect(uncategorisedNote(3, '-€120.00')).toBe('3 Uncategorised Transactions (-€120.00) not shown')
 		expect(uncategorisedNote(1, '-€5.00')).toBe('1 Uncategorised Transaction (-€5.00) not shown')
 		expect(uncategorisedNote(0, '€0.00')).toBeNull()
+	})
+})
+
+describe('transactionsFilter: the Transactions behind a row', () => {
+	const table = categoryTotalsTable([total('home', 'expense', -2_000), total('rent', 'expense', -100_000)], CATEGORIES)
+	const [home] = table.expenses.rows
+
+	it('filters a parent row to its Category (which covers its children) and the Period', () => {
+		expect(transactionsFilter(home, '2026-11')).toEqual({ text: '', category: { categoryId: 'home' }, period: '2026-11' })
+	})
+	it('filters a child row to the child', () => {
+		expect(transactionsFilter(home.children[0], '2026-11')).toEqual({ text: '', category: { categoryId: 'rent' }, period: '2026-11' })
+	})
+	it('filters a "(directly)" row to the parent', () => {
+		const direct = home.children.find((c) => c.direct)!
+		expect(transactionsFilter(direct, '2026-11').category).toEqual({ categoryId: 'home' })
 	})
 })

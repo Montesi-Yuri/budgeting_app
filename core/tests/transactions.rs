@@ -537,3 +537,65 @@ fn a_category_chosen_by_hand_is_marked_as_set_by_the_user() {
     .unwrap();
     assert_eq!(recategorised.category_source, Some(CategorySource::User));
 }
+
+#[test]
+fn the_all_accounts_list_shows_every_live_accounts_transactions_newest_first() {
+    let mut store = Store::open_in_memory().unwrap();
+    let account = checking(&mut store);
+    let other = |store: &mut Store, name: &str| {
+        accounts::create(
+            store,
+            NewAccount {
+                name: name.into(),
+                kind: AccountKind::CreditCard,
+                opening_minor: 0,
+                opening_date: "2026-11-01".into(),
+                is_main: false,
+            },
+        )
+        .unwrap()
+    };
+    let card = other(&mut store, "Visa");
+    let closed = other(&mut store, "Old card");
+    let food = category(&mut store, "Food", CategoryKind::Expense, None);
+    transactions::create_manual(
+        &mut store,
+        with_category(manual(&account, "2026-11-02", -100, "Bread"), &food),
+    )
+    .unwrap();
+    transactions::create_manual(&mut store, manual(&card, "2026-11-05", -300, "Online shop"))
+        .unwrap();
+    let gone = transactions::create_manual(&mut store, manual(&card, "2026-11-04", -50, "Mistake"))
+        .unwrap();
+    transactions::delete(&mut store, &gone.id).unwrap();
+    transactions::create_manual(&mut store, manual(&closed, "2026-11-06", -700, "Lost")).unwrap();
+    accounts::delete(&mut store, &closed.id).unwrap();
+
+    let all = transactions::list_all(&store).unwrap();
+    let rows: Vec<_> = all
+        .iter()
+        .map(|t| {
+            (
+                t.transaction.description.as_str(),
+                t.transaction.account_id.as_str(),
+                t.account_name.as_str(),
+                t.category_name.as_deref(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        rows,
+        [
+            ("Online shop", card.id.as_str(), "Visa", None),
+            ("Bread", account.id.as_str(), "Checking", Some("Food")),
+        ]
+    );
+    // The same rows as listing each live Account on its own.
+    let mut each: Vec<_> = [&account, &card]
+        .iter()
+        .flat_map(|a| transactions::list_for_account(&store, &a.id).unwrap())
+        .collect();
+    each.sort_by(|a, b| b.transaction.date.cmp(&a.transaction.date));
+    assert_eq!(all, each);
+}

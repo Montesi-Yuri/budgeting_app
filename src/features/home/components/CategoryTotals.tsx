@@ -14,10 +14,15 @@ import { CategoryTotalsRow, CategoryTotalsSection, CategoryTotalsTable, shareLab
 /** Room for the expand button, so parent and child names line up. */
 const TOGGLE_WIDTH = 34
 
-type Props = { table: CategoryTotalsTable, currency: string }
+type Props = {
+	table: CategoryTotalsTable
+	currency: string
+	/** Opens the Transactions behind a row. */
+	onOpen: (row: CategoryTotalsRow) => void
+}
 
 /** The Period's Income and Expenses by Category: parents expand to their children; subtotals and Saved in bold. */
-export default function CategoryTotals({ table, currency }: Props) {
+export default function CategoryTotals({ table, currency, onOpen }: Props) {
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
 	const toggle = (key: string) =>
 		setExpanded((current) => {
@@ -30,14 +35,28 @@ export default function CategoryTotals({ table, currency }: Props) {
 	function categoryRow(row: CategoryTotalsRow, child: boolean) {
 		const open = expanded.has(row.key)
 		return (
-			<TableRow key={row.key} hover>
+			<TableRow
+				key={row.key}
+				hover
+				tabIndex={0}
+				aria-label={`Show the Transactions in ${row.label}`}
+				onClick={() => onOpen(row)}
+				onKeyDown={(e) => {
+					if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(row)
+				}}
+				sx={{ 'cursor': 'pointer', '&:focus-visible': { outline: 'none', bgcolor: 'action.hover' } }}
+			>
 				<TableCell sx={{ pl: child ? `${TOGGLE_WIDTH + 16}px` : 0 }}>
 					{!child && (
 						row.children.length > 0
 							? (
 									<IconButton
 										size="small"
-										onClick={() => toggle(row.key)}
+										// Expanding is not opening: keep the click off the row.
+										onClick={(e) => {
+											e.stopPropagation()
+											toggle(row.key)
+										}}
 										aria-expanded={open}
 										aria-label={`${open ? 'Hide' : 'Show'} the Categories in ${row.label}`}
 										sx={{ mr: 0.5, my: -0.5 }}

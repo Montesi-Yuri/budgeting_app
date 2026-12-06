@@ -157,6 +157,12 @@ pub fn transactions_list(
     transactions::list_for_account(&*lock(&store)?, &account).map_err(Into::into)
 }
 
+/// The Transactions of every live Account together, newest first.
+#[tauri::command]
+pub fn transactions_list_all(store: State<'_, AppStore>) -> CmdResult<Vec<TransactionView>> {
+    transactions::list_all(&*lock(&store)?).map_err(Into::into)
+}
+
 #[tauri::command]
 pub fn transactions_uncategorised(store: State<'_, AppStore>) -> CmdResult<Vec<TransactionView>> {
     transactions::list_uncategorised(&*lock(&store)?).map_err(Into::into)

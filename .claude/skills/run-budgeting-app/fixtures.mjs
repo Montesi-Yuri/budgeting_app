@@ -136,6 +136,11 @@ export function defaultReplies({ mobile }) {
 		accounts_list: accounts,
 		categories_list: categories,
 		transactions_list: transactions,
+		// All Accounts: the Current account's Transactions plus a Bakery one on the Credit card.
+		transactions_list_all: [
+			{ ...txn('t6', 8, -1300, 'Bakery', 'cat-bakery'), account_id: 'acc-cc', account_name: 'Credit card' },
+			...transactions,
+		].sort((a, b) => b.date.localeCompare(a.date)),
 		transactions_uncategorised: transactions.filter((t) => !t.category_id),
 		review_list: { items: [], pending_count: 3 },
 		spendable_get: {

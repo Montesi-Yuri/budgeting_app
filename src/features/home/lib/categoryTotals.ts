@@ -1,5 +1,6 @@
 // The PC Home's table of Category totals (pure, no I/O).
 import type { Category, CategoryKind, CategoryTotal } from '@/shared/api'
+import type { TransactionFilter } from '@/features/transactions'
 
 export type CategoryTotalsRow = {
 	/** Unique in the table. */
@@ -80,4 +81,9 @@ export function shareLabel(share: number | null, locale?: string): string {
 export function uncategorisedNote(count: number, amount: string): string | null {
 	if (count === 0) return null
 	return `${count} Uncategorised Transaction${count === 1 ? '' : 's'} (${amount}) not shown`
+}
+
+/** The Transactions page filter for a row's Transactions in `period`: its Category with its children. */
+export function transactionsFilter(row: CategoryTotalsRow, period: string): TransactionFilter {
+	return { text: '', category: { categoryId: row.categoryId }, period }
 }

@@ -5,8 +5,9 @@ import { formatMinor } from '@/shared/lib/money'
 import { periodLabel } from '@/shared/lib/periods'
 import { useDataChanged, useWhenVisible } from '@/shared/hooks'
 import { ErrorAlert } from '@/shared/ui'
+import type { TransactionFilter } from '@/features/transactions'
 import { useShownPeriod } from '../hooks/useShownPeriod'
-import { categoryTotalsTable, uncategorisedNote } from '../lib/categoryTotals'
+import { categoryTotalsTable, transactionsFilter, uncategorisedNote } from '../lib/categoryTotals'
 import CategoryTotals from './CategoryTotals'
 import { HomeCard, Muted } from './homeUi'
 import IncomeExpenses from './IncomeExpenses'
@@ -16,10 +17,12 @@ type Props = {
 	currency: string
 	/** Opens the Uncategorised view. */
 	onOpenUncategorised: () => void
+	/** Opens the Transactions page on All Accounts with `filter`. */
+	onOpenTransactions: (filter: TransactionFilter) => void
 }
 
 /** The PC's Home: where the money went in a Period, from its actual Transactions on all Accounts. */
-export default function HomePage({ currency, onOpenUncategorised }: Props) {
+export default function HomePage({ currency, onOpenUncategorised, onOpenTransactions }: Props) {
 	const { current, period, setPeriod } = useShownPeriod()
 	const [summary, setSummary] = useState<PeriodSummary | null>(null)
 	const [categories, setCategories] = useState<Category[]>([])
@@ -57,7 +60,13 @@ export default function HomePage({ currency, onOpenUncategorised }: Props) {
 				<HomeCard title="Category totals">
 					{empty
 						? <Muted>{`No Income or Expenses in ${periodLabel(period)}`}</Muted>
-						: <CategoryTotals table={categoryTotalsTable(shown.categories, categories)} currency={currency} />}
+						: (
+								<CategoryTotals
+									table={categoryTotalsTable(shown.categories, categories)}
+									currency={currency}
+									onOpen={(row) => onOpenTransactions(transactionsFilter(row, period))}
+								/>
+							)}
 					{note && (
 						<Muted sx={{ mt: 1.5 }}>
 							{`${note}. `}

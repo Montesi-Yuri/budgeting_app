@@ -32,6 +32,8 @@ export type TransactionView = Transaction & {
 
 export const transactionsApi = {
 	list: (accountId: string) => invoke<TransactionView[]>('transactions_list', { account: accountId }),
+	/** Every Account's Transactions together, newest first. */
+	listAll: () => invoke<TransactionView[]>('transactions_list_all'),
 	uncategorised: () => invoke<TransactionView[]>('transactions_uncategorised'),
 	create: (transaction: NewManualTransaction) => invoke<Transaction>('transaction_create', { transaction }),
 	update: (transaction: TransactionEdit) => invoke<Transaction>('transaction_update', { transaction }),

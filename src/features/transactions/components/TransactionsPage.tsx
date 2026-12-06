@@ -39,14 +39,26 @@ import {
 } from '../lib/transactionTable'
 import TransactionDialog from './TransactionDialog'
 
-// The filters and sort outlive the page (switching tab or Account) until the app restarts.
-let remembered: { filter: TransactionFilter, sort: TransactionSort } = { filter: ALL_TRANSACTIONS, sort: NEWEST_FIRST }
+/** The Account choice that lists every Account's Transactions together. */
+const ALL_ACCOUNTS = 'all-accounts'
 
-/** The Transaction table of one Account, with sorting, filters and add/edit/delete. */
+// The Account, filters and sort outlive the page (switching tab) until the app restarts.
+let remembered: { accountId: string | null, filter: TransactionFilter, sort: TransactionSort } = {
+	accountId: null,
+	filter: ALL_TRANSACTIONS,
+	sort: NEWEST_FIRST,
+}
+
+/** Make the Transactions page open on All Accounts with `filter`, the next time it is shown. */
+export function showInAllAccounts(filter: TransactionFilter) {
+	remembered = { ...remembered, accountId: ALL_ACCOUNTS, filter }
+}
+
+/** The Transaction table of one Account or of All Accounts, with sorting, filters and add/edit/delete. */
 export default function TransactionsPage({ currency }: { currency: string }) {
 	const [accounts, setAccounts] = useState<AccountWithBalance[] | null>(null)
 	const [categories, setCategories] = useState<Category[]>([])
-	const [accountId, setAccountId] = useState<string | null>(null)
+	const [accountId, setAccountIdState] = useState<string | null>(remembered.accountId)
 	const [transactions, setTransactions] = useState<TransactionView[] | null>(null)
 	const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
 	const [error, setError] = useState<string | null>(null)
@@ -66,6 +78,11 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 		setFilterState(next)
 		setKept(new Set())
 	}
+	function setAccountId(next: string) {
+		remembered = { ...remembered, accountId: next }
+		setAccountIdState(next)
+		setKept(new Set())
+	}
 	function setSort(next: TransactionSort) {
 		remembered = { ...remembered, sort: next }
 		setSortState(next)
@@ -75,14 +92,17 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 		Promise.all([accountsApi.list(), categoriesApi.list()]).then(([accs, cats]) => {
 			setAccounts(accs)
 			setCategories(cats)
-			setAccountId((current) => current ?? accs[0]?.id ?? null)
+			// A remembered Account may have been deleted since: start on the first one instead.
+			setAccountIdState((current) =>
+				current === ALL_ACCOUNTS || accs.some((a) => a.id === current) ? current : (accs[0]?.id ?? null))
 		}, (e) => setError(errorMessage(e)))
 	}, [])
 
 	const reload = useCallback(() => {
 		if (!accountId) return
 		accountsApi.list().then(setAccounts, (e) => setError(errorMessage(e)))
-		return transactionsApi.list(accountId).then(setTransactions, (e) => setError(errorMessage(e)))
+		const list = accountId === ALL_ACCOUNTS ? transactionsApi.listAll() : transactionsApi.list(accountId)
+		return list.then(setTransactions, (e) => setError(errorMessage(e)))
 	}, [accountId])
 	useEffect(() => {
 		void reload()
@@ -97,14 +117,18 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 		[filter, category, categories],
 	)
 
+	const allAccounts = accountId === ALL_ACCOUNTS
+	// Sorting by Account only makes sense with the Account column.
+	const activeSort = !allAccounts && sort.key === 'account' ? NEWEST_FIRST : sort
+
 	const shown = useMemo(() => {
 		if (!transactions) return null
 		const matching = new Set(filterTransactions(transactions, activeFilter, categories).map((t) => t.id))
 		return sortTransactions(
 			transactions.filter((t) => matching.has(t.id) || kept.has(t.id)),
-			sort,
+			activeSort,
 		)
-	}, [transactions, activeFilter, categories, kept, sort])
+	}, [transactions, activeFilter, categories, kept, activeSort])
 
 	/** Called from the Edit dialog, which shows the error if it fails. */
 	async function remove(t: Transaction) {
@@ -135,6 +159,8 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 
 	if (accounts && accounts.length === 0) return <Typography color="textSecondary">Add an Account first.</Typography>
 	const account = accounts?.find((a) => a.id === accountId)
+	// A new Transaction goes on the shown Account; in All Accounts, on the main Account (the form can change it).
+	const newAccountId = account?.id ?? accounts?.find((a) => a.is_main)?.id ?? accounts?.[0]?.id ?? null
 	// Tighter cells on a narrow screen, so date, description and amount fit.
 	const cell = narrow ? { px: 1 } : {}
 
@@ -146,12 +172,10 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 						select
 						label="Account"
 						value={accountId ?? ''}
-						onChange={(e) => {
-							setAccountId(e.target.value)
-							setKept(new Set())
-						}}
+						onChange={(e) => setAccountId(e.target.value)}
 						sx={{ minWidth: 200 }}
 					>
+						<MenuItem value={ALL_ACCOUNTS}>All Accounts</MenuItem>
 						{accounts.map((a) => (
 							<MenuItem key={a.id} value={a.id}>
 								{a.name}
@@ -175,12 +199,12 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 
 			<Filters filter={activeFilter} categories={categories} onChange={setFilter} />
 
-			{editing !== null && accounts && accountId && (
+			{editing !== null && accounts && newAccountId && (
 				<TransactionDialog
 					currency={currency}
 					accounts={accounts}
 					categories={categories}
-					accountId={accountId}
+					accountId={newAccountId}
 					transaction={editing === 'new' ? null : editing}
 					onDone={() => {
 						setEditing(null)
@@ -197,7 +221,9 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 					<Money minor={shown.reduce((sum, t) => sum + t.amount_minor, 0)} currency={currency} />
 				</Typography>
 			)}
-			{transactions && transactions.length === 0 && <Typography color="textSecondary">No Transactions on this Account yet.</Typography>}
+			{transactions && transactions.length === 0 && (
+				<Typography color="textSecondary">{allAccounts ? 'No Transactions yet.' : 'No Transactions on this Account yet.'}</Typography>
+			)}
 			{transactions && transactions.length > 0 && shown?.length === 0 && (
 				<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
 					<Typography color="textSecondary">No Transactions match these filters.</Typography>
@@ -209,11 +235,12 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 					<Table>
 						<TableHead>
 							<TableRow>
-								<SortHeader label="Date" sortKey="date" sort={sort} onSort={setSort} sx={cell} />
-								<SortHeader label="Description" sortKey="description" sort={sort} onSort={setSort} sx={cell} />
-								{!narrow && <SortHeader label="Category" sortKey="category" sort={sort} onSort={setSort} />}
+								<SortHeader label="Date" sortKey="date" sort={activeSort} onSort={setSort} sx={cell} />
+								<SortHeader label="Description" sortKey="description" sort={activeSort} onSort={setSort} sx={cell} />
+								{!narrow && allAccounts && <SortHeader label="Account" sortKey="account" sort={activeSort} onSort={setSort} />}
+								{!narrow && <SortHeader label="Category" sortKey="category" sort={activeSort} onSort={setSort} />}
 								{!narrow && <TableCell>Note</TableCell>}
-								<SortHeader label="Amount" sortKey="amount" sort={sort} onSort={setSort} align="right" sx={cell} />
+								<SortHeader label="Amount" sortKey="amount" sort={activeSort} onSort={setSort} align="right" sx={cell} />
 							</TableRow>
 						</TableHead>
 						<TableBody>
@@ -243,10 +270,12 @@ export default function TransactionsPage({ currency }: { currency: string }) {
 											{narrow && (
 												<Typography variant="body2" color="textSecondary">
 													{t.category_name ?? 'Uncategorised'}
+													{allAccounts && ` · ${t.account_name}`}
 													{refundChip}
 												</Typography>
 											)}
 										</TableCell>
+										{!narrow && allAccounts && <TableCell sx={{ whiteSpace: 'nowrap' }}>{t.account_name}</TableCell>}
 										{!narrow && (
 											<TableCell>
 												<Stack direction="row" sx={{ alignItems: 'center' }}>

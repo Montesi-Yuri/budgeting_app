@@ -55,6 +55,7 @@ pub fn run() {
             commands::category_move,
             commands::category_delete,
             commands::transactions_list,
+            commands::transactions_list_all,
             commands::transactions_uncategorised,
             commands::transaction_create,
             commands::transaction_update,
