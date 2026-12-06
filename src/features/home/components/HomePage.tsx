@@ -9,6 +9,7 @@ import { useShownPeriod } from '../hooks/useShownPeriod'
 import { categoryTotalsTable, uncategorisedNote } from '../lib/categoryTotals'
 import CategoryTotals from './CategoryTotals'
 import { HomeCard, Muted } from './homeUi'
+import IncomeExpenses from './IncomeExpenses'
 import PeriodHeader from './PeriodHeader'
 
 type Props = {
@@ -47,6 +48,11 @@ export default function HomePage({ currency, onOpenUncategorised }: Props) {
 		<>
 			<PeriodHeader period={period} current={current} onChange={setPeriod} />
 			<ErrorAlert message={error} />
+			{shown && !empty && (
+				<HomeCard title="Income and Expenses">
+					<IncomeExpenses summary={shown} currency={currency} />
+				</HomeCard>
+			)}
 			{shown && (
 				<HomeCard title="Category totals">
 					{empty
