@@ -61,7 +61,7 @@ Verified recipes:
 
 ## Fixture data
 
-`.claude/skills/run-budgeting-app/fixtures.mjs` holds the default replies: 3 Accounts, 4 Categories, 5 Transactions in the current month, Spendable, 3 items to review, and an empty plan and peer list. A command with no reply rejects with `(harness) no reply for <cmd>`, and the page shows that as its error. When a view needs a new command, add it there (shapes are in `src/shared/api/*.ts`) or use `reply` for one run.
+`.claude/skills/run-budgeting-app/fixtures.mjs` holds the default replies: 3 Accounts, 4 Categories, 5 Transactions in the current month, Spendable, 3 items to review, an empty plan and peer list, 2 Planned items (a monthly Salary and a yearly Home insurance spread as Set-asides; `planned_item_create` / `planned_item_update` reply with a static item, so check what was sent with `calls`), and a Forecast for 12 Periods ahead (`forecastReply(horizon)` builds one for another horizon; the default reply doesn't change with the horizon the UI asks for). When the request carries What-if items (`whatIf` not empty), the `forecast_get` reply also has a made-up `scenario` (the same whatever items were sent: the harness doesn't do the core's maths). A reply of the form `{"__byArg":{"arg":"whatIf","empty":<reply>,"nonEmpty":<reply>}}` picks one of two replies by whether that argument is missing/`[]`; e.g. make only Scenario requests fail with `reply forecast_get {"__byArg":{"arg":"whatIf","empty":null,"nonEmpty":{"__error":{"kind":"invalid","message":"..."}}}}` (with `null`, a Forecast-only request then shows "Loading…"). A command with no reply rejects with `(harness) no reply for <cmd>`, and the page shows that as its error. When a view needs a new command, add it there (shapes are in `src/shared/api/*.ts`) or use `reply` for one run.
 
 ## Run (human path)
 
@@ -81,6 +81,7 @@ npm run typecheck && npm run lint && npm test
 - **The app follows the OS colour scheme.** On a PC in dark mode, a "light" screenshot comes out dark unless the scheme is forced. `open` always sets `prefers-color-scheme` explicitly.
 - **React StrictMode doubles everything.** In dev, every load shows each command twice in `calls`, and `emit` reaches twice as many listeners. That's expected, not a bug.
 - **`fill` can't set an MUI `TextField select`** (it isn't an input). Open it with `eval`, dispatching a `mousedown` on its `[role=combobox]` element (`el.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))`), then `click <option>`; `wait 500` before a screenshot while the menu fades in. `Autocomplete` pickers (Category, Currency) take `click` on the field, then `type` and `key Enter`.
+- **`click` can't toggle an MUI `Switch` or `Checkbox`** (the clickable element is a hidden `input`). Use `eval (document.querySelector('input[aria-label="Include Car lease"]').click(), true)`; the Forecast's Scenario switches are labelled "Include <description>".
 - **`click` takes the first match.** It tries an exact match, then a prefix, then a substring. `click Add` hits "Add" rather than "Add Account" because exact matches win. If you get the wrong element, use the full label (check it with `text`).
 
 ## Troubleshooting

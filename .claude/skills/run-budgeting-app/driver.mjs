@@ -126,7 +126,12 @@ function mockSource() {
 			if (cmd === 'plugin:event|listen') { h.listeners.push({ event: args.event, handler: args.handler }); return h.listeners.length }
 			if (cmd === 'plugin:event|unlisten') return null;
 			if (cmd in h.replies) {
-				const r = h.replies[cmd];
+				let r = h.replies[cmd];
+				// { __byArg: { arg, empty, nonEmpty } }: one reply when that argument is missing or [], another otherwise.
+				if (r && r.__byArg) {
+					const v = args && args[r.__byArg.arg];
+					r = v == null || (Array.isArray(v) && v.length === 0) ? r.__byArg.empty : r.__byArg.nonEmpty;
+				}
 				if (r && r.__error) throw r.__error;
 				return r === undefined ? null : JSON.parse(JSON.stringify(r));
 			}

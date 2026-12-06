@@ -50,6 +50,84 @@ const transactions = [
 	txn('t5', 9, -1299, 'Card payment 4711', null),
 ]
 
+// A Forecast like `forecast_get` returns for `horizon` Periods after the current one (the reply is the same whatever
+// horizon the UI asks for; use `reply forecast_get` with `forecastReply(36)` to see another one). It runs to the
+// end of the horizon or of the year, whichever is later; in December the year is the next one.
+// With `scenario`, it also carries a made-up Forecast with the Scenario (a 300 Expense every month from the next
+// Period on, plus 600 Income once in the current one), whatever What-if items the UI sent: the harness doesn't do
+// the core's maths, it only shows how the page draws a reply.
+export function forecastReply(horizon = 12, { scenario = false } = {}) {
+	const ym = (y, m) => `${y}-${pad(m)}`
+	const last = (y, m) => `${ym(y, m)}-${pad(new Date(y, m, 0).getDate())}`
+	const index = today.getFullYear() * 12 + today.getMonth()
+	const yearEnd = (today.getMonth() === 11 ? today.getFullYear() + 1 : today.getFullYear()) * 12 + 11
+	const horizonEnd = index + horizon
+	let net = 698895
+	let main = 182345
+	const months = []
+	const points = {}
+	for (let i = index; i <= Math.max(horizonEnd, yearEnd); i++) {
+		const [y, m] = [Math.floor(i / 12), (i % 12) + 1]
+		// Salary and rent every month; insurance in June; a holiday in August.
+		const planned = 225000 - (m === 6 ? 60000 : 0) - (m === 8 ? 240000 : 0)
+		const everyday = i === index ? 31000 : 52000
+		net += planned - everyday
+		main += planned - everyday
+		months.push({ period: ym(y, m), planned_minor: planned, everyday_minor: everyday, net_position_minor: net, main_account_minor: main })
+		const point = { date: last(y, m), net_position_minor: net, main_account_minor: main }
+		if (i === index) points.end_of_period = point
+		if (i === yearEnd) points.end_of_year = point
+		if (i === horizonEnd) points.end_of_horizon = point
+	}
+	return {
+		today: { date: day(today.getDate()), net_position_minor: 698895, main_account_minor: 182345 },
+		...points,
+		main_account_name: 'Current account',
+		months,
+		everyday: [
+			{ category_id: 'cat-groceries', name: 'Groceries', source: 'budget', per_period_minor: 40000, left_this_period_minor: 25000 },
+			{ category_id: 'cat-eating', name: 'Eating out', source: 'average', per_period_minor: 12000, left_this_period_minor: 6000 },
+		],
+		complete_periods: 3,
+		low_confidence: false,
+		scenario: null,
+		...(scenario ? { scenario: scenarioReply(months, points, today) } : {}),
+	}
+}
+
+function scenarioReply(months, points, todayDate) {
+	let added = 0
+	const withMonths = months.map((m, i) => {
+		const whatIf = i === 0 ? 60000 : -30000
+		added += whatIf
+		return {
+			period: m.period,
+			what_if_minor: whatIf,
+			spendable_change_minor: whatIf,
+			net_position_minor: m.net_position_minor + added,
+			main_account_minor: m.main_account_minor + added,
+		}
+	})
+	const at = (point) => {
+		const m = withMonths.find((w) => point.date.startsWith(w.period))
+		return { date: point.date, net_position_minor: m.net_position_minor, main_account_minor: m.main_account_minor }
+	}
+	return {
+		today: { date: day(todayDate.getDate()), net_position_minor: 698895, main_account_minor: 182345 },
+		end_of_period: at(points.end_of_period),
+		end_of_year: at(points.end_of_year),
+		end_of_horizon: at(points.end_of_horizon),
+		months: withMonths,
+		spendable_minor: 150232,
+		spendable_with_scenario_minor: 210232,
+	}
+}
+
+const plannedItems = [
+	{ id: 'pi-salary', account_id: 'acc-main', category_id: 'cat-salary', description: 'Salary', amount_minor: 320000, schedule: { kind: 'monthly', day: 27, every_months: 1 }, start_date: '2026-01-01', end_date: null, set_aside: false },
+	{ id: 'pi-insurance', account_id: 'acc-main', category_id: 'cat-rent', description: 'Home insurance', amount_minor: -60000, schedule: { kind: 'yearly', month: 6, day: 15 }, start_date: '2026-01-01', end_date: null, set_aside: true },
+]
+
 export function defaultReplies({ mobile }) {
 	return {
 		app_info: { device_id: 'dev-harness', schema_version: 1, platform: mobile ? 'android' : 'windows', mobile },
@@ -77,8 +155,13 @@ export function defaultReplies({ mobile }) {
 		savings_progress_get: { period, target_minor: 50000, transferred_minor: 20000 },
 		savings_target_get: 50000,
 		planned_period_get: { period, occurrences: [], set_asides: [], covered_by_set_asides_minor: 0 },
-		planned_items_list: [],
+		planned_items_list: plannedItems,
+		// Static: the harness doesn't store what was sent (check it with `calls`).
+		planned_item_create: { ...plannedItems[0], id: 'pi-new', description: 'Created by harness' },
+		planned_item_update: plannedItems[0],
 		peers_list: [],
+		// With What-if items in the request, the reply carries the made-up Scenario.
+		forecast_get: { __byArg: { arg: 'whatIf', empty: forecastReply(12), nonEmpty: forecastReply(12, { scenario: true }) } },
 		transaction_create: { ...txn('t-new', today.getDate(), -1250, 'Created by harness', null) },
 	}
 }
