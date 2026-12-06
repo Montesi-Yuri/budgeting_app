@@ -502,6 +502,34 @@ fn the_period_view_shows_its_expected_occurrences_and_set_asides() {
 }
 
 #[test]
+fn a_monthly_item_that_starts_and_ends_on_the_same_day_happens_once_and_is_not_spread() {
+    // What a "Once" What-if item becomes when it is made a Planned item.
+    let mut f = fixture();
+    let holiday = f.create(NewPlannedItem {
+        description: "Holiday".into(),
+        start_date: d("2027-07-10"),
+        end_date: Some(d("2027-07-10")),
+        ..f.new_item(&f.insurance, -240_000, monthly(10))
+    });
+    assert!(!holiday.set_aside);
+
+    let all = planned::expected_occurrences(&f.store, d("2026-01-01"), d("2029-12-31")).unwrap();
+    let dates: Vec<_> = all.iter().map(|o| o.due_date).collect();
+    assert_eq!(dates, vec![d("2027-07-10")]);
+
+    let july = planned::for_period(&f.store, p("2027-07")).unwrap();
+    assert_eq!(july.occurrences.len(), 1);
+    assert_eq!(july.occurrences[0].amount_minor, -240_000);
+    assert!(!july.occurrences[0].set_aside);
+    assert!(july.set_asides.is_empty());
+    for period in ["2027-06", "2027-08"] {
+        let plan = planned::for_period(&f.store, p(period)).unwrap();
+        assert!(plan.occurrences.is_empty(), "{period}");
+        assert!(plan.set_asides.is_empty(), "{period}");
+    }
+}
+
+#[test]
 fn expected_occurrences_are_calculated_not_stored() {
     let mut f = fixture();
     let salary = f.create(f.salary());

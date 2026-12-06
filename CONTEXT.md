@@ -103,8 +103,16 @@ An optional spending limit for one Category per Period or per Week, such as "Gro
 _Avoid_: Envelope, cap
 
 **Forecast**:
-The projected balance at the end of the current Period and at the end of the year. It is shown for the Net position (the main number) and for the current account. Everyday spending is estimated from Budgets where they exist, otherwise from the average of the last 3 Periods. With less than 3 Periods of history, the Forecast is marked as low confidence.
+The projected balance from today to the end of a horizon the user picks (6, 12, 24 or 36 Periods ahead), shown at the end of the current Period, at the end of the year and at the end of the horizon. In December, the end of the year means the end of the next year. It is shown for the Net position (the main number) and for the current account. Everyday spending is estimated from Budgets where they exist, otherwise from the average of the last 3 Periods. With less than 3 Periods of history, the Forecast is marked as low confidence.
 _Avoid_: Prediction, projection
+
+**What-if item**:
+An Income or Expense the user tries out in the Forecast to see how it would change the Net position and Spendable, without recording it. It has the same shape as a Planned item (an amount, an Account, a start date, a schedule and an optional end), can also happen just once, and is spread as Set-asides the same way. It always adds to the Forecast and never replaces an estimate: "rent goes up by 100" is a What-if item of 100, not a new rent. It is never stored, synced or backed up. The user can turn it into a Planned item, after which it is real.
+_Avoid_: Simulated item, hypothetical, draft Planned item
+
+**Scenario**:
+The What-if items the user is currently trying out, shown side by side with the Forecast without them. It lasts until the app is closed.
+_Avoid_: Simulation, sandbox
 
 ### Devices
 

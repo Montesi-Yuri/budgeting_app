@@ -467,14 +467,21 @@ pub fn savings_progress_get(
     budget_core::transfers::savings_progress(&*lock(&store)?, period).map_err(Into::into)
 }
 
-/// The Forecast on `today` (`YYYY-MM-DD`, the UI's local date).
+/// The Forecast on `today` (`YYYY-MM-DD`, the UI's local date), looking
+/// `horizon` Periods past the current one (1 to 36), with the Scenario's
+/// enabled What-if items (missing or empty = the Forecast alone). Read-only:
+/// What-if items are never stored, so nothing is written and no
+/// `data://changed` is sent.
 #[tauri::command]
 pub fn forecast_get(
     store: State<'_, AppStore>,
     today: String,
+    horizon: u32,
+    what_if: Option<Vec<budget_core::what_if::WhatIfItem>>,
 ) -> CmdResult<budget_core::forecast::Forecast> {
     let today = today.parse()?;
-    budget_core::forecast::for_today(&*lock(&store)?, today).map_err(Into::into)
+    let what_if = what_if.unwrap_or_default();
+    budget_core::forecast::for_today(&*lock(&store)?, today, horizon, &what_if).map_err(Into::into)
 }
 
 /// Every fulfilled occurrence of a Planned item with its Transaction.

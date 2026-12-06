@@ -1,25 +1,38 @@
 //! The Forecast (CONTEXT.md): the projected balance at the end of the
-//! current Period and at the end of the year, for the Net position (the
-//! main number) and for the main Account. Calculated, never stored
-//! (sync-design §1.7); "today" is always passed in.
+//! current Period, at the end of the year and at the end of a horizon the
+//! user picks, for the Net position (the main number) and for the main
+//! Account. Calculated, never stored (sync-design §1.7); "today" and the
+//! horizon are always passed in.
 //!
-//! The projection starts from today's Account balances and, Period by
-//! Period until December, adds:
+//! The horizon is a number of Periods after the current one, 1 to
+//! [`MAX_HORIZON`] (the UI offers 6, 12, 24 and 36); it ends on the last day
+//! of its last Period, so 12 on 22 November 2026 ends on 30 November 2027.
+//! The end of the year is 31 December of today's year or, when today is in
+//! December, of the next year. The projection runs from the current Period
+//! to whichever of the two ends later: a horizon that ends before the end
+//! of the year is stretched to reach it, so the end of the year is always
+//! there, while the end of the horizon stays where the user put it.
+//!
+//! Starting from today's Account balances, each Period adds:
 //!
 //! - the expected occurrences of Planned items due after today, on their
 //!   own Account and in the month they fall due (an item spread as
 //!   Set-asides still hits its actual month: Set-asides only shape
-//!   Spendable, they don't move money);
+//!   Spendable, they don't move money). A yearly item comes back in every
+//!   year the projection covers;
 //! - estimated everyday spending per expense Category ([`EverydayEstimate`]).
 //!
 //! Everyday spending, per Period:
 //!
-//! - an expense Category with a Budget that applies in the Period uses the
-//!   Budget (a Budget per Week counts days in Period / 7 Weeks); a Budget
-//!   on a parent covers its children;
+//! - an expense Category with a Budget that applies in the Period (by the
+//!   Budget's validity dates, so one that ends partway through the
+//!   projection stops counting after its last Period) uses the Budget (a
+//!   Budget per Week counts days in Period / 7 Weeks); a Budget on a parent
+//!   covers its children;
 //! - any other expense Category uses its average spending (Refunds
 //!   included) over the last 3 complete Periods, or over the complete
-//!   Periods there are; Uncategorised spending counts too (CONTEXT.md);
+//!   Periods there are; Uncategorised spending counts too (CONTEXT.md). The
+//!   average is the same in every Period of the projection;
 //! - a Category with a Planned item that hasn't ended is left out: its
 //!   spending is already expected from the Planned item;
 //! - in the current Period only what is left counts: the estimate less what
@@ -37,6 +50,24 @@
 //! Transfers are never projected, and they already sit in both Accounts'
 //! balances, so they move money between Accounts without changing the Net
 //! position. They are left out of the history by [`totals::for_dates`].
+//!
+//! The Scenario (CONTEXT.md): the enabled What-if items
+//! ([`crate::what_if`]) are passed in with each request and never stored.
+//! When there are any, the Forecast also carries the same projection with
+//! them added ([`ScenarioForecast`]). A What-if item only ever adds: it never
+//! removes an everyday estimate or a Planned item, and it doesn't touch
+//! Budgets. Its occurrences after today hit its own Account on their due
+//! dates, even when it is spread as Set-asides, so the main Account line
+//! moves only for items on the main Account. For Spendable, the Scenario's
+//! change to a Period is its occurrences after today that aren't spread plus
+//! its Set-asides for the Period, the same terms Spendable takes from
+//! Planned items ([`crate::spendable`]); for the current Period it is added
+//! to today's Spendable. Future Periods get only the change, not a projected
+//! Spendable.
+//!
+//! [`for_today`] only loads the data and checks the input; all the
+//! arithmetic, with and without the Scenario, is in one pure function
+//! (`calculate`).
 
 use serde::Serialize;
 
@@ -44,11 +75,13 @@ use crate::accounts;
 use crate::budgets::{self, Budget, BudgetPer};
 use crate::categories::{self, Category, CategoryKind};
 use crate::date::{days_in_month, Date};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::period::Period;
 use crate::planned::{self, Occurrence};
+use crate::spendable;
 use crate::store::Store;
 use crate::totals::{self, Totals};
+use crate::what_if::{self, WhatIfItem};
 
 /// The projected balances on one day.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -97,16 +130,56 @@ pub struct ForecastMonth {
     pub main_account_minor: Option<i64>,
 }
 
+/// One Period of the Forecast with the Scenario.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScenarioMonth {
+    pub period: Period,
+    /// The Scenario's occurrences in the Period after today, signed, on
+    /// their due dates (those spread as Set-asides included).
+    pub what_if_minor: i64,
+    /// What the Scenario changes in the Period's Spendable: its occurrences
+    /// after today that aren't spread, plus its Set-asides for the Period.
+    pub spendable_change_minor: i64,
+    /// The projected Net position at the end of the Period with the
+    /// Scenario.
+    pub net_position_minor: i64,
+    /// The projected main Account balance at the end of the Period with the
+    /// Scenario.
+    pub main_account_minor: Option<i64>,
+}
+
+/// The Forecast with the Scenario applied: the same points and Periods as
+/// the [`Forecast`] it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScenarioForecast {
+    /// Equal to the Forecast's: only occurrences after today count.
+    pub today: ForecastPoint,
+    pub end_of_period: ForecastPoint,
+    pub end_of_year: ForecastPoint,
+    pub end_of_horizon: ForecastPoint,
+    /// One for each of the Forecast's `months`, in the same order.
+    pub months: Vec<ScenarioMonth>,
+    /// The current Period's Spendable ([`crate::spendable`]).
+    pub spendable_minor: i64,
+    /// The current Period's Spendable with the Scenario: Spendable plus the
+    /// current Period's `spendable_change_minor`.
+    pub spendable_with_scenario_minor: i64,
+}
+
 /// The Forecast on `today`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Forecast {
     /// Today's balances, where the projection starts.
     pub today: ForecastPoint,
     pub end_of_period: ForecastPoint,
+    /// 31 December of today's year, or of the next year in December.
     pub end_of_year: ForecastPoint,
+    /// The last day of the horizon's last Period.
+    pub end_of_horizon: ForecastPoint,
     /// The name of the main Account, if one is marked as main.
     pub main_account_name: Option<String>,
-    /// From the current Period to December, month by month.
+    /// From the current Period to the end of the horizon or the end of the
+    /// year, whichever is later, month by month.
     pub months: Vec<ForecastMonth>,
     /// The current Period's everyday spending estimates.
     pub everyday: Vec<EverydayEstimate>,
@@ -114,14 +187,33 @@ pub struct Forecast {
     pub complete_periods: u32,
     /// Fewer than 3 complete Periods of history.
     pub low_confidence: bool,
+    /// The Forecast with the Scenario; `None` when no What-if item was
+    /// passed in.
+    pub scenario: Option<ScenarioForecast>,
 }
 
-/// The Forecast for `today`, from the stored data.
-pub fn for_today(store: &Store, today: Date) -> Result<Forecast> {
+/// The longest horizon, in Periods after the current one.
+pub const MAX_HORIZON: u32 = 36;
+
+/// The Forecast for `today`, looking `horizon` Periods past the current
+/// one (1 to [`MAX_HORIZON`]), from the stored data, with the Scenario's
+/// `what_if` items (none = the Forecast alone). Nothing is written.
+pub fn for_today(
+    store: &Store,
+    today: Date,
+    horizon: u32,
+    what_if: &[WhatIfItem],
+) -> Result<Forecast> {
+    if !(1..=MAX_HORIZON).contains(&horizon) {
+        return Err(Error::invalid(format!(
+            "The Forecast looks 1 to {MAX_HORIZON} Periods ahead."
+        )));
+    }
+    let span = Span::new(today, horizon);
     let accounts = accounts::list(store)?;
-    let period = Period::containing(today);
+    what_if::validate(what_if, today, &accounts)?;
+    let period = span.current;
     let main = accounts.iter().find(|a| a.account.is_main);
-    let year_end = Date::new(today.year(), 12, 31).expect("31 December is a date");
     let complete_periods = complete_periods(history_start(store, &accounts)?, period);
     let mut history = Vec::new();
     let mut past = period;
@@ -135,11 +227,12 @@ pub fn for_today(store: &Store, today: Date) -> Result<Forecast> {
     }
     let data = Data {
         today,
+        horizon,
         net_position_minor: accounts.iter().map(|a| a.balance_minor).sum(),
         main_account_id: main.map(|a| a.account.id.clone()),
         main_account_name: main.map(|a| a.account.name.clone()),
         main_account_minor: main.map(|a| a.balance_minor),
-        occurrences: planned::expected_occurrences(store, today.add_days(1), year_end)?,
+        occurrences: planned::expected_occurrences(store, today.add_days(1), span.last.last_day())?,
         planned_categories: planned::list(store)?
             .into_iter()
             .filter(|i| i.end_date.is_none_or(|end| end >= today))
@@ -150,8 +243,50 @@ pub fn for_today(store: &Store, today: Date) -> Result<Forecast> {
         this_period: totals::for_dates(store, &period.first_day().to_string(), &today.to_string())?,
         complete_periods,
         history,
+        // Only needed to show Spendable with and without the Scenario.
+        spendable_minor: if what_if.is_empty() {
+            0
+        } else {
+            spendable::for_period(store, period, today)?.spendable_minor
+        },
+        what_if: what_if.to_vec(),
     };
     Ok(calculate(&data))
+}
+
+/// The Periods the Forecast covers.
+struct Span {
+    /// The Period `today` is in.
+    current: Period,
+    /// The horizon's last Period.
+    horizon_end: Period,
+    /// December of today's year, or of the next year when today is in
+    /// December.
+    year_end: Period,
+    /// The last Period projected: the later of the two above.
+    last: Period,
+}
+
+impl Span {
+    fn new(today: Date, horizon: u32) -> Span {
+        let current = Period::containing(today);
+        let mut horizon_end = current;
+        for _ in 0..horizon {
+            horizon_end = horizon_end.next();
+        }
+        let year = if today.month() == 12 {
+            today.year() + 1
+        } else {
+            today.year()
+        };
+        let year_end = Period::containing(Date::new(year, 12, 31).expect("31 December is a date"));
+        Span {
+            current,
+            horizon_end,
+            year_end,
+            last: horizon_end.max(year_end),
+        }
+    }
 }
 
 /// How many complete Periods everyday spending is averaged over.
@@ -198,11 +333,15 @@ fn complete_periods(history_start: Option<Date>, current: Period) -> u32 {
 /// Everything the Forecast is calculated from.
 struct Data {
     today: Date,
+    /// Periods after the current one, already checked to be 1 to
+    /// [`MAX_HORIZON`].
+    horizon: u32,
     net_position_minor: i64,
     main_account_id: Option<String>,
     main_account_name: Option<String>,
     main_account_minor: Option<i64>,
-    /// Expected Planned item occurrences after today, to the end of the year.
+    /// Expected Planned item occurrences after today, to the end of the
+    /// last Period projected.
     occurrences: Vec<Occurrence>,
     /// The Categories of Planned items that haven't ended: their spending
     /// is already expected, so it isn't estimated again.
@@ -214,6 +353,10 @@ struct Data {
     complete_periods: u32,
     /// Totals of the last (up to 3) complete Periods, latest first.
     history: Vec<Totals>,
+    /// The current Period's Spendable (0 without What-if items).
+    spendable_minor: i64,
+    /// The Scenario, already validated; empty = the Forecast alone.
+    what_if: Vec<WhatIfItem>,
 }
 
 /// One line of everyday spending: a set of expense Categories estimated
@@ -228,13 +371,40 @@ struct Line {
 }
 
 fn calculate(data: &Data) -> Forecast {
-    let current = Period::containing(data.today);
+    let span = Span::new(data.today, data.horizon);
+    let current = span.current;
     let mut net = data.net_position_minor;
     let mut main = data.main_account_minor;
     let today = point(data.today, net, main);
     let mut everyday = Vec::new();
+    // Each is set when its Period is reached; the loop always reaches all
+    // three.
     let mut end_of_period = today.clone();
+    let mut end_of_year = today.clone();
+    let mut end_of_horizon = today.clone();
     let mut months = Vec::new();
+    // The Scenario: each item's occurrences after today, and what it has
+    // added to the Net position and the main Account so far.
+    let what_if: Vec<(&WhatIfItem, Vec<Date>)> = data
+        .what_if
+        .iter()
+        .map(|i| {
+            (
+                i,
+                i.occurrences_between(data.today.add_days(1), span.last.last_day()),
+            )
+        })
+        .collect();
+    let (mut added_net, mut added_main) = (0, 0);
+    let mut scenario = ScenarioForecast {
+        today: today.clone(),
+        end_of_period: today.clone(),
+        end_of_year: today.clone(),
+        end_of_horizon: today.clone(),
+        months: Vec::new(),
+        spendable_minor: data.spendable_minor,
+        spendable_with_scenario_minor: data.spendable_minor,
+    };
     let mut period = current;
     loop {
         let (mut planned_minor, mut planned_main) = (0, 0);
@@ -269,9 +439,60 @@ fn calculate(data: &Data) -> Forecast {
         }
         net += planned_minor - everyday_minor;
         main = main.map(|m| m + planned_main - everyday_minor);
+        let end = point(period.last_day(), net, main);
         if period == current {
-            end_of_period = point(period.last_day(), net, main);
+            end_of_period = end.clone();
         }
+        if period == span.year_end {
+            end_of_year = end.clone();
+        }
+        if period == span.horizon_end {
+            end_of_horizon = end;
+        }
+
+        let (mut what_if_minor, mut what_if_main, mut spendable_change_minor) = (0, 0, 0);
+        for (item, dates) in &what_if {
+            let due = dates
+                .iter()
+                .filter(|d| Period::containing(**d) == period)
+                .count() as i64;
+            let amount = item.amount_minor * due;
+            what_if_minor += amount;
+            if data.main_account_id.as_deref() == Some(item.account_id.as_str()) {
+                what_if_main += amount;
+            }
+            // Spread as Set-asides, it counts in Spendable as its Set-aside
+            // instead of its occurrences (as a Planned item does).
+            spendable_change_minor += if item.set_aside {
+                item.set_aside_for(period)
+            } else {
+                amount
+            };
+        }
+        added_net += what_if_minor;
+        added_main += what_if_main;
+        let with = point(
+            period.last_day(),
+            net + added_net,
+            main.map(|m| m + added_main),
+        );
+        if period == current {
+            scenario.end_of_period = with.clone();
+            scenario.spendable_with_scenario_minor += spendable_change_minor;
+        }
+        if period == span.year_end {
+            scenario.end_of_year = with.clone();
+        }
+        if period == span.horizon_end {
+            scenario.end_of_horizon = with.clone();
+        }
+        scenario.months.push(ScenarioMonth {
+            period,
+            what_if_minor,
+            spendable_change_minor,
+            net_position_minor: with.net_position_minor,
+            main_account_minor: with.main_account_minor,
+        });
         months.push(ForecastMonth {
             period,
             planned_minor,
@@ -279,7 +500,7 @@ fn calculate(data: &Data) -> Forecast {
             net_position_minor: net,
             main_account_minor: main,
         });
-        if period.last_day().month() == 12 {
+        if period == span.last {
             break;
         }
         period = period.next();
@@ -287,12 +508,14 @@ fn calculate(data: &Data) -> Forecast {
     Forecast {
         today,
         end_of_period,
-        end_of_year: point(period.last_day(), net, main),
+        end_of_year,
+        end_of_horizon,
         main_account_name: data.main_account_name.clone(),
         months,
         everyday,
         complete_periods: data.complete_periods,
         low_confidence: data.complete_periods < HISTORY_PERIODS,
+        scenario: (!data.what_if.is_empty()).then_some(scenario),
     }
 }
 

@@ -26,6 +26,7 @@ pub mod sync;
 pub mod totals;
 pub mod transactions;
 pub mod transfers;
+pub mod what_if;
 
 pub use db::SCHEMA_VERSION;
 pub use error::{Error, Result};
