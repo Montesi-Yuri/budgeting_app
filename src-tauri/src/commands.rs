@@ -255,6 +255,17 @@ pub fn spendable_get(
     budget_core::spendable::for_period(&*lock(&store)?, period, today).map_err(Into::into)
 }
 
+/// Income, Expenses, Saved and per-Category totals of `period`
+/// (`YYYY-MM`) from its actual Transactions, for the PC Home. Read-only.
+#[tauri::command]
+pub fn period_summary_get(
+    store: State<'_, AppStore>,
+    period: String,
+) -> CmdResult<budget_core::period_summary::PeriodSummary> {
+    let period = period.parse()?;
+    budget_core::period_summary::for_period(&*lock(&store)?, period).map_err(Into::into)
+}
+
 #[tauri::command]
 pub fn import_profile_get(
     store: State<'_, AppStore>,

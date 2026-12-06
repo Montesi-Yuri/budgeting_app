@@ -94,7 +94,7 @@ export default function App() {
 
 		return (
 			<AppShell mobile={mobile} view={view} onNavigate={setView} pending={pending} pageKey={`${view}-${refreshed[view] ?? 0}`}>
-				{view === 'home' && (mobile ? <PhoneHome currency={currency} /> : <HomePage />)}
+				{view === 'home' && (mobile ? <PhoneHome currency={currency} /> : <HomePage currency={currency} onOpenUncategorised={() => setView('uncategorised')} />)}
 				{view === 'spendable' && <SpendablePage currency={currency} />}
 				{view === 'forecast' && <ForecastPage currency={currency} />}
 				{view === 'review' && <ReviewPage currency={currency} onChanged={() => void loadPending()} />}

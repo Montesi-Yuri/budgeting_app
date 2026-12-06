@@ -68,6 +68,7 @@ pub fn run() {
             commands::savings_target_get,
             commands::savings_target_set,
             commands::spendable_get,
+            commands::period_summary_get,
             commands::import_profile_get,
             commands::import_profile_draft,
             commands::import_profile_save,

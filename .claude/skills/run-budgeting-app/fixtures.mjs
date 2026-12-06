@@ -19,6 +19,7 @@ const categories = [
 	{ id: 'cat-eating', name: 'Eating out', kind: 'expense', parent_id: null, color: null, position: 1 },
 	{ id: 'cat-rent', name: 'Rent', kind: 'expense', parent_id: null, color: null, position: 2 },
 	{ id: 'cat-salary', name: 'Salary', kind: 'income', parent_id: null, color: null, position: 0 },
+	{ id: 'cat-bakery', name: 'Bakery', kind: 'expense', parent_id: 'cat-groceries', color: null, position: 0 },
 ]
 
 const txn = (id, d, amount, description, categoryId) => {
@@ -151,6 +152,24 @@ export function defaultReplies({ mobile }) {
 			savings_target_minor: 50000,
 			spendable_minor: 150232,
 			weekly: { week_first_day: day(1), week_last_day: day(7), days_left_in_period: 10, days_left_in_week: 3, amount_minor: 35000 },
+		},
+		// The Home summary: Transactions on Groceries itself and on its child Bakery, so the row expands.
+		period_summary_get: {
+			period,
+			first_day: day(1),
+			last_day: day(lastDay),
+			income_minor: 320000,
+			expenses_minor: -102470,
+			saved_minor: 217530,
+			categories: [
+				{ category_id: 'cat-salary', kind: 'income', net_minor: 320000 },
+				{ category_id: 'cat-rent', kind: 'expense', net_minor: -95000 },
+				{ category_id: 'cat-groceries', kind: 'expense', net_minor: -4320 },
+				{ category_id: 'cat-bakery', kind: 'expense', net_minor: -1300 },
+				{ category_id: 'cat-eating', kind: 'expense', net_minor: -1850 },
+			],
+			uncategorised_count: 1,
+			uncategorised_minor: -1299,
 		},
 		savings_progress_get: { period, target_minor: 50000, transferred_minor: 20000 },
 		savings_target_get: 50000,

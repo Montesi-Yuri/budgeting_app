@@ -36,6 +36,8 @@ pub struct Totals {
     pub expenses_minor: i64,
     /// Sum of the Uncategorised Transactions.
     pub uncategorised_minor: i64,
+    /// How many Uncategorised Transactions there are.
+    pub uncategorised_count: u32,
     /// Per Category that has Transactions in the range (children are not
     /// rolled up into their parents).
     pub categories: Vec<CategoryTotal>,
@@ -57,7 +59,7 @@ impl Totals {
 /// the Manual Transactions hidden by a match.
 pub fn for_dates(store: &Store, from: &str, to: &str) -> Result<Totals> {
     let sql = format!(
-        "SELECT c.id, c.kind, SUM(t.amount_minor)
+        "SELECT c.id, c.kind, SUM(t.amount_minor), COUNT(*)
          FROM txn t
          JOIN account a ON a.id = t.account_id AND a.deleted = 0
          LEFT JOIN category c ON c.id = t.category_id AND c.deleted = 0
@@ -75,13 +77,15 @@ pub fn for_dates(store: &Store, from: &str, to: &str) -> Result<Totals> {
             r.get::<_, Option<String>>(0)?,
             r.get::<_, Option<String>>(1)?,
             r.get::<_, i64>(2)?,
+            r.get::<_, u32>(3)?,
         ))
     })?;
     let mut totals = Totals::default();
     for row in rows {
-        let (category_id, kind, net_minor) = row?;
+        let (category_id, kind, net_minor, count) = row?;
         let (Some(category_id), Some(kind)) = (category_id, kind) else {
             totals.uncategorised_minor += net_minor;
+            totals.uncategorised_count += count;
             continue;
         };
         let kind = CategoryKind::parse(&kind)?;

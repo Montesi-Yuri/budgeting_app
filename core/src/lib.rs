@@ -16,6 +16,7 @@ pub mod ids;
 pub mod imports;
 pub mod manual_matches;
 pub mod period;
+pub mod period_summary;
 pub mod planned;
 pub mod review;
 pub mod rules;
